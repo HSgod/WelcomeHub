@@ -1,0 +1,27 @@
+{
+  "id": "countdown",
+  "title": "Countdown",
+  "description": "Offline countdown to upcoming game releases or custom dates.",
+  "iconId": "date_time",
+  "size": 1,
+  "settings": [
+    {
+      "id": "event1",
+      "title": "Event 1 (Name|YYYY-MM-DD)",
+      "type": "text",
+      "default": "New Year 2027|2027-01-01"
+    },
+    {
+      "id": "event2",
+      "title": "Event 2 (Name|YYYY-MM-DD)",
+      "type": "text",
+      "default": "Summer Break|2027-06-21"
+    },
+    {
+      "id": "event3",
+      "title": "Event 3 (Name|YYYY-MM-DD)",
+      "type": "text",
+      "default": ""
+    }
+  ]
+}

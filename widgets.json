@@ -56,6 +56,48 @@
         "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/config.json",
         "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/widget.js"
       }
+    },
+    {
+      "id": "game-backlog",
+      "name": "Game Backlog",
+      "description": "Keep a list of games to play and roll a random pick for tonight.",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Gaming",
+      "size": 1,
+      "iconId": "trophy",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-backlog/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-backlog/widget.js"
+      }
+    },
+    {
+      "id": "countdown",
+      "name": "Countdown",
+      "description": "Offline countdown to upcoming game releases or custom dates.",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Gaming",
+      "size": 1,
+      "iconId": "date_time",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/countdown/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/countdown/widget.js"
+      }
+    },
+    {
+      "id": "sticky-notes",
+      "name": "Sticky Notes",
+      "description": "Quick offline notes, cheat shortcuts, or reminders right on your Welcome Hub.",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Tools",
+      "size": 1,
+      "iconId": "app_welcome",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/sticky-notes/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/sticky-notes/widget.js"
+      }
     }
   ]
 }
