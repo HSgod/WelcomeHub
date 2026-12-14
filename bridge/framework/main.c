@@ -31,11 +31,29 @@
 #include "hubauto.h"
 #include "install.h"
 #include "prelude.h"
+#include <arpa/inet.h>
+#include <ifaddrs.h>
+#include <netinet/in.h>
 #include <signal.h>
+#include <sys/socket.h>
 #include "remote.h"
 #include "server.h"
 #include "util.h"
 #include "wh_db.h"
+
+static void wh_local_ip(char *buf, size_t cap) {
+  struct ifaddrs *ifas = NULL, *e;
+  snprintf(buf, cap, "<PS5-IP>");
+  if (getifaddrs(&ifas) != 0) return;
+  for (e = ifas; e; e = e->ifa_next) {
+    if (!e->ifa_addr || e->ifa_addr->sa_family != AF_INET) continue;
+    struct sockaddr_in *sa = (struct sockaddr_in *)e->ifa_addr;
+    uint32_t ip = ntohl(sa->sin_addr.s_addr);
+    if (ip == 0 || (ip >> 24) == 127) continue;
+    if (inet_ntop(AF_INET, &sa->sin_addr, buf, (socklen_t)cap)) break;
+  }
+  freeifaddrs(ifas);
+}
 
 static pid_t wh_reload_shellui(pid_t old_pid) {
   int mk = open(WH_KILL_MARK, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
@@ -170,7 +188,9 @@ int main(void){
   int as = wh_asset_open(&gen, &why);
   if (as >= 0) {
     if (rc == WH_OK) {
-      notify("WelcomeHub Activator\nRewritten by HSgod\nCredits: ghost1372 & geodox");
+      char ip[64];
+      wh_local_ip(ip, sizeof ip);
+      notify("WelcomeHub Activator\nRewritten by HSgod | Credits: ghost1372 & geodox\nStore: http://%s:8098/__store", ip);
     } else {
       notify("WelcomeHub Activator failed (rc=%d)", rc);
     }

@@ -193,7 +193,13 @@
 
 <script>
 (function () {
-  var OFFICIAL = 'https://raw.githubusercontent.com/geodox/ps5-wh-widgets/main/widgets.json';
+  var BUILTIN_SOURCES = [
+    { label: 'HSgod', url: 'https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/widgets.json' },
+    { label: 'Official (geodox)', url: 'https://raw.githubusercontent.com/geodox/ps5-wh-widgets/main/widgets.json' }
+  ];
+  function isBuiltinSource(u) {
+    return BUILTIN_SOURCES.some(function (s) { return s.url === u; });
+  }
   var state = { version: '', installed: {}, sources: [], catalog: [], cat: 'All', q: '' };
 
   function $(id) { return document.getElementById(id); }
@@ -339,7 +345,8 @@
   }
 
   async function loadCatalogs() {
-    var urls = [OFFICIAL].concat(state.sources.filter(function (u) { return u && u !== OFFICIAL; }));
+    var urls = BUILTIN_SOURCES.map(function (s) { return s.url; })
+      .concat(state.sources.filter(function (u) { return u && !isBuiltinSource(u); }));
     var merged = [], seen = {}, errs = [];
     for (var i = 0; i < urls.length; i++) {
       try {
@@ -377,7 +384,9 @@
   }
 
   function renderSources() {
-    var html = '<div class="src-row"><span><strong>Official:</strong> ' + esc(OFFICIAL) + '</span><span class="badge">Built-in</span></div>';
+    var html = BUILTIN_SOURCES.map(function (s) {
+      return '<div class="src-row"><span><strong>' + esc(s.label) + ':</strong> ' + esc(s.url) + '</span><span class="badge">Built-in</span></div>';
+    }).join('');
     state.sources.forEach(function (u, idx) {
       html += '<div class="src-row"><span>' + esc(u) + '</span><button class="danger" data-rm-src="' + idx + '">Remove</button></div>';
     });
@@ -475,7 +484,7 @@ $('btnLog').onclick = function () { location.href = '/wh.log'; };
   $('btnAddSrc').onclick = async function () {
     var url = $('srcInput').value.trim();
     if (!/^https?:\/\//i.test(url)) { notify('Enter a valid http(s):// widgets.json URL.', 'err'); return; }
-    if (state.sources.indexOf(url) >= 0 || url === OFFICIAL) { notify('Source already added.', ''); return; }
+    if (state.sources.indexOf(url) >= 0 || isBuiltinSource(url)) { notify('Source already added.', ''); return; }
     var next = state.sources.concat([url]);
     try {
       await saveSources(next);
