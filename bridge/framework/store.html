@@ -3,18 +3,20 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Welcome Hub Widget Store</title>
+<title>WelcomeHub Store</title>
 <style>
   :root {
-    --bg: #0b0e14;
-    --panel: #141923;
-    --card: #1a2130;
-    --card-hover: #222b3e;
-    --border: rgba(255,255,255,0.10);
-    --text: #f0f4f8;
-    --muted: #9aa7bd;
-    --accent: #3b82f6;
-    --accent-hi: #60a5fa;
+    --bg: #070a12;
+    --panel: rgba(18, 25, 40, 0.78);
+    --card: rgba(24, 33, 52, 0.72);
+    --card-hover: rgba(34, 46, 72, 0.88);
+    --border: rgba(255, 255, 255, 0.09);
+    --border-hi: rgba(96, 165, 250, 0.55);
+    --text: #f3f6fc;
+    --muted: #94a3b8;
+    --accent: #0070d1;
+    --accent-hi: #2e93f5;
+    --accent-glow: rgba(0, 112, 209, 0.35);
     --ok: #22c55e;
     --warn: #f59e0b;
     --danger: #ef4444;
@@ -22,154 +24,224 @@
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: radial-gradient(circle at top right, #162238 0%, var(--bg) 55%);
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", Roboto, sans-serif;
+    background:
+      radial-gradient(900px 500px at 85% -10%, rgba(0, 112, 209, 0.28), transparent 65%),
+      radial-gradient(700px 450px at 10% 10%, rgba(56, 189, 248, 0.12), transparent 60%),
+      var(--bg);
     color: var(--text);
     min-height: 100vh;
-    padding: 28px 36px 48px;
+    padding: 28px 24px 64px;
+    -webkit-font-smoothing: antialiased;
   }
+  .wrap { max-width: 1200px; margin: 0 auto; }
   header {
     display: flex;
     flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: 16px;
-    padding-bottom: 18px;
-    border-bottom: 1px solid var(--border);
+    gap: 18px;
+    padding: 22px 26px;
+    margin-bottom: 22px;
+    border-radius: 20px;
+    background: var(--panel);
+    backdrop-filter: blur(18px);
+    -webkit-backdrop-filter: blur(18px);
+    border: 1px solid var(--border);
+    box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
   }
-  .brand h1 { margin: 0; font-size: 28px; font-weight: 700; letter-spacing: -0.01em; }
-  .brand p { margin: 4px 0 0; color: var(--muted); font-size: 14px; }
+  .brand h1 {
+    margin: 0;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.02em;
+    background: linear-gradient(135deg, #ffffff 0%, #93c5fd 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .brand p { margin: 5px 0 0; color: var(--muted); font-size: 13.5px; }
   .actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
   button, .pill {
     font: inherit;
+    font-size: 14px;
+    font-weight: 500;
     color: var(--text);
-    background: var(--card);
-    border: 2px solid var(--border);
-    border-radius: 10px;
+    background: rgba(255, 255, 255, 0.06);
+    border: 1px solid var(--border);
+    border-radius: 12px;
     padding: 10px 16px;
     cursor: pointer;
-    transition: background .15s, border-color .15s, transform .1s;
+    transition: background .18s ease, border-color .18s ease, transform .12s ease, box-shadow .18s ease;
   }
   button:hover, button:focus-visible, .pill:hover, .pill:focus-visible {
-    background: var(--card-hover);
-    border-color: #fff;
+    background: rgba(255, 255, 255, 0.12);
+    border-color: rgba(255, 255, 255, 0.55);
+    transform: translateY(-1px);
     outline: none;
   }
-  button.primary { background: var(--accent); border-color: var(--accent); font-weight: 600; }
-  button.primary:hover, button.primary:focus-visible { background: var(--accent-hi); border-color: #fff; }
-  button.danger { background: rgba(239,68,68,0.16); border-color: rgba(239,68,68,0.45); color: #fecaca; }
-  button.danger:hover, button.danger:focus-visible { background: rgba(239,68,68,0.35); border-color: #fff; }
-  button:disabled { opacity: 0.45; cursor: default; }
+  button:active { transform: translateY(0); }
+  button.primary {
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hi) 100%);
+    border-color: rgba(255, 255, 255, 0.22);
+    font-weight: 600;
+    box-shadow: 0 4px 18px var(--accent-glow);
+  }
+  button.primary:hover, button.primary:focus-visible {
+    box-shadow: 0 6px 24px rgba(46, 147, 245, 0.5);
+    border-color: #fff;
+  }
+  button.danger {
+    background: rgba(239, 68, 68, 0.14);
+    border-color: rgba(239, 68, 68, 0.35);
+    color: #fecaca;
+  }
+  button.danger:hover, button.danger:focus-visible {
+    background: rgba(239, 68, 68, 0.3);
+    border-color: #fca5a5;
+  }
+  button:disabled { opacity: 0.45; cursor: default; transform: none; box-shadow: none; }
   .toolbar {
     display: flex;
     flex-wrap: wrap;
     gap: 12px;
     align-items: center;
-    margin: 20px 0 18px;
+    margin: 0 0 22px;
   }
   .toolbar input {
     flex: 1;
-    min-width: 220px;
-    padding: 11px 14px;
-    border-radius: 10px;
-    border: 2px solid var(--border);
+    min-width: 240px;
+    padding: 12px 16px;
+    border-radius: 14px;
+    border: 1px solid var(--border);
     background: var(--panel);
     color: var(--text);
-    font-size: 15px;
+    font-size: 14.5px;
+    transition: border-color .18s, box-shadow .18s;
   }
-  .toolbar input:focus { border-color: var(--accent-hi); outline: none; }
+  .toolbar input::placeholder { color: var(--muted); }
+  .toolbar input:focus {
+    border-color: var(--accent-hi);
+    box-shadow: 0 0 0 3px var(--accent-glow);
+    outline: none;
+  }
   .pills { display: flex; gap: 8px; flex-wrap: wrap; }
-  .pill { padding: 8px 14px; font-size: 14px; border-radius: 999px; }
-  .pill.active { background: var(--accent); border-color: var(--accent-hi); font-weight: 600; }
+  .pill { padding: 8px 15px; font-size: 13.5px; border-radius: 999px; }
+  .pill.active {
+    background: linear-gradient(135deg, var(--accent) 0%, var(--accent-hi) 100%);
+    border-color: transparent;
+    font-weight: 600;
+    box-shadow: 0 4px 14px var(--accent-glow);
+  }
   .banner {
     display: none;
     margin: 0 0 18px;
-    padding: 12px 16px;
-    border-radius: 10px;
-    background: rgba(59,130,246,0.15);
-    border: 1px solid rgba(96,165,250,0.4);
+    padding: 13px 18px;
+    border-radius: 14px;
+    background: rgba(0, 112, 209, 0.18);
+    border: 1px solid rgba(96, 165, 250, 0.4);
     font-size: 14px;
+    backdrop-filter: blur(12px);
   }
   .banner.show { display: block; }
-  .banner.err { background: rgba(239,68,68,0.15); border-color: rgba(239,68,68,0.45); color: #fecaca; }
-  .banner.ok { background: rgba(34,197,94,0.15); border-color: rgba(34,197,94,0.45); color: #bbf7d0; }
+  .banner.err { background: rgba(239, 68, 68, 0.16); border-color: rgba(239, 68, 68, 0.45); color: #fecaca; }
+  .banner.ok { background: rgba(34, 197, 94, 0.16); border-color: rgba(34, 197, 94, 0.45); color: #bbf7d0; }
   .sources-panel {
     display: none;
     background: var(--panel);
+    backdrop-filter: blur(16px);
     border: 1px solid var(--border);
-    border-radius: 14px;
-    padding: 18px;
-    margin-bottom: 20px;
+    border-radius: 18px;
+    padding: 20px 22px;
+    margin-bottom: 22px;
   }
   .sources-panel.open { display: block; }
-  .sources-panel h2 { margin: 0 0 10px; font-size: 18px; }
+  .sources-panel h2 { margin: 0 0 12px; font-size: 17px; font-weight: 600; }
   .src-row {
     display: flex;
     align-items: center;
     justify-content: space-between;
     gap: 12px;
-    padding: 8px 12px;
-    border-radius: 8px;
-    background: var(--card);
+    padding: 10px 14px;
+    border-radius: 12px;
+    background: rgba(255, 255, 255, 0.04);
+    border: 1px solid var(--border);
     margin-bottom: 8px;
     font-size: 13px;
     word-break: break-all;
   }
-  .src-add { display: flex; gap: 10px; margin-top: 12px; }
+  .src-add { display: flex; gap: 10px; margin-top: 14px; flex-wrap: wrap; }
   .src-add input {
     flex: 1;
-    padding: 10px 12px;
-    border-radius: 10px;
-    border: 2px solid var(--border);
-    background: var(--bg);
+    min-width: 220px;
+    padding: 11px 14px;
+    border-radius: 12px;
+    border: 1px solid var(--border);
+    background: rgba(7, 10, 18, 0.7);
     color: var(--text);
     font-size: 14px;
   }
+  .src-add input:focus { border-color: var(--accent-hi); outline: none; }
   .grid {
     display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
-    gap: 16px;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 18px;
   }
   .card {
     background: var(--card);
-    border: 2px solid var(--border);
-    border-radius: 14px;
-    padding: 18px;
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+    border: 1px solid var(--border);
+    border-radius: 18px;
+    padding: 20px;
     display: flex;
     flex-direction: column;
     justify-content: space-between;
-    gap: 12px;
+    gap: 14px;
+    transition: transform .18s ease, border-color .18s ease, background .18s ease, box-shadow .18s ease;
+  }
+  .card:hover {
+    background: var(--card-hover);
+    border-color: var(--border-hi);
+    transform: translateY(-2px);
+    box-shadow: 0 12px 32px rgba(0, 0, 0, 0.32);
   }
   .card-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; }
-  .card h3 { margin: 0; font-size: 19px; }
-  .meta { font-size: 12px; color: var(--muted); margin-top: 3px; }
-  .desc { margin: 0; font-size: 14px; color: #d5deeb; line-height: 1.45; }
-  .badges { display: flex; gap: 6px; flex-wrap: wrap; }
+  .card h3 { margin: 0; font-size: 18px; font-weight: 650; letter-spacing: -0.01em; }
+  .meta { font-size: 12.5px; color: var(--muted); margin-top: 4px; }
+  .desc { margin: 0; font-size: 14px; color: #cbd5e1; line-height: 1.5; }
+  .badges { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
   .badge {
     font-size: 11px;
     font-weight: 600;
-    padding: 3px 8px;
+    padding: 4px 9px;
     border-radius: 999px;
-    background: rgba(255,255,255,0.08);
-    color: var(--muted);
+    background: rgba(255, 255, 255, 0.08);
+    color: #cbd5e1;
+    letter-spacing: 0.02em;
   }
-  .badge.inst { background: rgba(34,197,94,0.18); color: #86efac; }
-  .badge.upd { background: rgba(245,158,11,0.22); color: #fde68a; }
-  .card-foot { display: flex; gap: 8px; justify-content: flex-end; }
-  .empty { text-align: center; padding: 48px 16px; color: var(--muted); font-size: 16px; }
+  .badge.inst { background: rgba(34, 197, 94, 0.18); color: #86efac; border: 1px solid rgba(34, 197, 94, 0.3); }
+  .badge.upd { background: rgba(245, 158, 11, 0.2); color: #fde68a; border: 1px solid rgba(245, 158, 11, 0.35); }
+  .card-foot { display: flex; gap: 8px; justify-content: flex-end; padding-top: 4px; border-top: 1px solid rgba(255, 255, 255, 0.05); }
+  .empty { text-align: center; padding: 56px 16px; color: var(--muted); font-size: 15px; grid-column: 1 / -1; }
+  @media (max-width: 640px) {
+    body { padding: 16px 14px 48px; }
+    header { padding: 18px; }
+    .grid { grid-template-columns: 1fr; }
+  }
 </style>
 </head>
 <body>
+<div class="wrap">
 <header>
   <div class="brand">
-    <h1>Welcome Hub Widget Store</h1>
+    <h1>WelcomeHub Store</h1>
     <p id="subtitle">Loading console state...</p>
   </div>
   <div class="actions">
     <button id="btnRefresh">Refresh</button>
     <button id="btnSources">Sources</button>
-    <button id="btnLog" title="wh.log, for bug reports">Download log</button>
-    <button id="btnReload" class="primary">Reload Welcome Hub</button>
+    <button id="btnLog" title="wh.log, for bug reports">Log</button>
+    <button id="btnReload" class="primary">Reload Hub</button>
   </div>
 </header>
 
@@ -190,6 +262,7 @@
 </div>
 
 <main id="grid" class="grid"></main>
+</div>
 
 <script>
 (function () {

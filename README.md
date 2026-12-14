@@ -3,7 +3,7 @@
 One single PS5 payload (**`WelcomeHub.elf`**) that:
 * **Unlocks the PS5 Welcome Hub** automatically (no browser popups, no manual clicking),
 * **Stops it from disappearing** after restarts,
-* **Adds custom widgets** (like Console Stats, Playtime Tracker, Quick Connect, Weather, and more).
+* **Adds custom widgets** (like Console Stats, Playtime Tracker, Weather, and more).
 
 ---
 
@@ -36,7 +36,6 @@ http://<YOUR-PS5-IP>:8098
 From there you can install widgets with one click, or upload any `.zip` file from the `widgets/` folder included in the download:
 * **Console Stats** — temperatures, fan speed, storage & uptime
 * **Playtime Tracker** — tracks how long you play each game offline
-* **Quick Connect** — shows your PS5 IP & ports (Payload, FTP, WH Store, BFPilot)
 * **Network Info**, **Payload Monitor**, **Payload Launcher**, **Weather**, **Home Assistant**
 
 ---

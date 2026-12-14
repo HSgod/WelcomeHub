@@ -14,20 +14,6 @@
         "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/config.json",
         "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/widget.js"
       }
-    },
-    {
-      "id": "quick-connect",
-      "name": "Quick Connect",
-      "description": "Local IP and quick-reference ports for Payload Loader, FTP, WH Store, and BFPilot.",
-      "version": "1.0.0",
-      "author": "HSgod",
-      "category": "Tools",
-      "size": 1,
-      "iconId": "wifi",
-      "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/quick-connect/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/quick-connect/widget.js"
-      }
     }
   ]
 }
