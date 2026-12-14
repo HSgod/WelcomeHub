@@ -23,7 +23,7 @@ jobs:
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld make wget zip
+          sudo apt-get install -y --no-install-recommends clang lld make wget zip binutils
 
       - name: Build PS5 Payload SDK
         run: |
@@ -54,15 +54,47 @@ jobs:
           .section .rodata
           EOF
 
-      - name: Build WelcomeHub.elf
+      - name: Build WelcomeHub.elf and package widgets
         run: bash bridge/framework/build.sh
 
-      - name: Collect artifacts
+      - name: Collect artifacts & generate SHA-256
         run: |
           mkdir -p dist/widgets
           cp bridge/out/WelcomeHub.elf dist/WelcomeHub.elf
           cp bridge/out/*.zip dist/widgets/
-          (cd dist && sha256sum WelcomeHub.elf > SHA256SUMS.txt)
+          (cd dist && sha256sum WelcomeHub.elf widgets/*.zip > SHA256SUMS.txt)
+
+      - name: Verify artifacts, ELF, ZIPs, catalog & SHA-256
+        run: |
+          set -euo pipefail
+          echo "==> Checking ELF header"
+          readelf -h dist/WelcomeHub.elf | grep -q "ELF64"
+          readelf -h dist/WelcomeHub.elf | grep -q "Advanced Micro Devices X86-64"
+          readelf -h dist/WelcomeHub.elf | grep -q "DYN"
+
+          echo "==> Checking embedded components"
+          strings dist/WelcomeHub.elf | grep -q "WelcomeHub Activator"
+          strings dist/WelcomeHub.elf | grep -q "WHHUBD01"
+          strings dist/WelcomeHub.elf | grep -q "WelcomeHub Store"
+
+          echo "==> Checking SHA-256 checksums"
+          (cd dist && sha256sum -c SHA256SUMS.txt)
+
+          echo "==> Validating widgets.json catalog and widget archives"
+          python3 - <<'PY'
+          import json, os, zipfile
+
+          with open("widgets.json", "r", encoding="utf-8") as f:
+              cat = json.load(f)
+          assert isinstance(cat.get("widgets"), list) and cat["widgets"], "widgets.json is empty"
+          for w in cat["widgets"]:
+              wid = w["id"]
+              zpath = os.path.join("dist", "widgets", f"{wid}.zip")
+              assert os.path.isfile(zpath), f"missing packaged zip for catalog widget {wid}"
+              with zipfile.ZipFile(zpath, "r") as z:
+                  assert z.testzip() is None, f"corrupt zip {zpath}"
+          print(f"Verified {len(cat['widgets'])} catalog widgets and all archives.")
+          PY
 
       - name: Upload WelcomeHub artifact
         uses: actions/upload-artifact@v7

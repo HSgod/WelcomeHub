@@ -17,6 +17,7 @@
  * A cache from another payload version is deleted and rebuilt on the next hub
  * load, since the patch itself can change between versions. */
 #include <dirent.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <pthread.h>
 #include <stdio.h>
@@ -52,6 +53,27 @@ static void cache_name(char *out, size_t cap, uint64_t size, const uint8_t hash[
            hash[0], hash[1], hash[2], hash[3], hash[4], hash[5], (unsigned long long)size);
 }
 
+static int read_full(int fd, uint8_t *buf, size_t n){
+  size_t off = 0;
+  while (off < n) {
+    ssize_t r = read(fd, buf + off, n - off);
+    if (r < 0) { if (errno == EINTR) continue; return -1; }
+    if (r == 0) return -1;
+    off += (size_t)r;
+  }
+  return 0;
+}
+static int write_full(int fd, const uint8_t *buf, size_t n){
+  size_t off = 0;
+  while (off < n) {
+    ssize_t w = write(fd, buf + off, n - off);
+    if (w < 0) { if (errno == EINTR) continue; return -1; }
+    if (w == 0) return -1;
+    off += (size_t)w;
+  }
+  return 0;
+}
+
 int wh_hubauto_load(struct wh_bridge *br){
   DIR *d = opendir(WH_HUBS_DIR);
   if (!d) return 0;
@@ -69,7 +91,7 @@ int wh_hubauto_load(struct wh_bridge *br){
     const char *why = 0;
     if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size < WHD_HDR || st.st_size > WHD_MAX) why = "bad size";
     else if (!(b = malloc((size_t)st.st_size))) why = "out of memory";
-    else if (read(fd, b, (size_t)st.st_size) != st.st_size) why = "unreadable";
+    else if (read_full(fd, b, (size_t)st.st_size) != 0) why = "unreadable";
     close(fd);
     size_t n = (size_t)st.st_size;
     char ver[33] = "";
@@ -124,8 +146,9 @@ static int cache_save(const struct hp_result *r, uint64_t size, const uint8_t ha
   snprintf(tmp, sizeof tmp, "%s.tmp", path);
   int fd = open(tmp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644), rc = -1;
   if (fd >= 0) {
-    rc = write(fd, b, n) == (ssize_t)n ? 0 : -1;
-    close(fd);
+    rc = write_full(fd, b, n);
+    if (!rc && fsync(fd) != 0) rc = -1;
+    if (close(fd) != 0 && !rc) rc = -1;
     if (!rc) rc = rename(tmp, path);
     if (rc) unlink(tmp);
   }
@@ -154,38 +177,75 @@ static int build_on_thread(const uint8_t *hub, size_t len, struct hp_result *r){
   return j.rc;
 }
 
+#define WH_TRIED_CAP       16
+#define WH_MAX_READ_RETRY  3
+
 static uintptr_t g_cave;                 /* cave the count below belongs to */
-static uint64_t g_seen;                  /* CV_UNMATCH count already handled */
-static struct { uint64_t size; uint8_t hash[20]; } g_tried[16];
+static uint64_t g_seen;                  /* CV_UNMATCH count confirmed handled */
+static uint64_t g_retry_seq;             /* CV_UNMATCH count currently retrying */
+static int g_retry_cnt;                  /* transient read retries for g_retry_seq */
+static struct { uint64_t size; uint8_t hash[20]; } g_tried[WH_TRIED_CAP];
 static int g_ntried;
+static int g_tried_next;                 /* ring-buffer cursor once full */
+
+static void tried_record(uint64_t size, const uint8_t hash[20]){
+  int idx = g_ntried < WH_TRIED_CAP ? g_ntried++ : g_tried_next;
+  g_tried[idx].size = size;
+  memcpy(g_tried[idx].hash, hash, 20);
+  g_tried_next = (idx + 1) % WH_TRIED_CAP;
+}
+
+static void note_transient_fail(uint64_t seq, const char *what){
+  if (g_retry_seq != seq) { g_retry_seq = seq; g_retry_cnt = 1; }
+  else g_retry_cnt++;
+  if (g_retry_cnt >= WH_MAX_READ_RETRY) {
+    LOG("hub patch: %s failed %d times for seq %llu; giving up on this event\n",
+        what, g_retry_cnt, (unsigned long long)seq);
+    g_seen = seq;
+    g_retry_cnt = 0;
+  } else {
+    LOG("hub patch: %s failed (attempt %d/%d); will retry\n", what, g_retry_cnt, WH_MAX_READ_RETRY);
+  }
+}
 
 int wh_hubauto_poll(pid_t pid, struct wh_bridge *br){
   if (!wh_cave_addr) return 0;
-  if (g_cave != wh_cave_addr) { g_cave = wh_cave_addr; g_seen = 0; }   /* a new cave counts from 0 */
+  if (g_cave != wh_cave_addr) { g_cave = wh_cave_addr; g_seen = 0; g_retry_seq = 0; g_retry_cnt = 0; }
   uint64_t slot[3];
   if (remote_read(pid, wh_cave_addr + CV_UNMATCH, slot, sizeof slot) || slot[2] == g_seen) return 0;
-  g_seen = slot[2];
+  uint64_t seq = slot[2];
   uintptr_t data = (uintptr_t)slot[0];
   uint64_t size = slot[1];
   uint8_t hdr[32];
   static const uint8_t MAGIC[8] = { 0xc6, 0x1f, 0xbc, 0x03, 0xc1, 0x03, 0x19, 0x1f };
-  if (!data || size < 0x100000 || size > HUB_MAX || remote_read(pid, data, hdr, sizeof hdr) || memcmp(hdr, MAGIC, 8)) return 0;
-  if (wh_bridge_find(br, size, hdr + 12) >= 0) return 0;      /* added since this cave was written */
-  for (int i = 0; i < g_ntried; i++) if (g_tried[i].size == size && !memcmp(g_tried[i].hash, hdr + 12, 20)) return 0;
-  if (g_ntried < (int)(sizeof g_tried / sizeof g_tried[0])) { g_tried[g_ntried].size = size; memcpy(g_tried[g_ntried].hash, hdr + 12, 20); g_ntried++; }
+  if (!data || size < 0x100000 || size > HUB_MAX) { g_seen = seq; return 0; }
+  if (remote_read(pid, data, hdr, sizeof hdr)) { note_transient_fail(seq, "reading hub header"); return 0; }
+  if (memcmp(hdr, MAGIC, 8)) { g_seen = seq; return 0; }
+  if (wh_bridge_find(br, size, hdr + 12) >= 0) { g_seen = seq; return 0; }
+  for (int i = 0; i < g_ntried; i++)
+    if (g_tried[i].size == size && !memcmp(g_tried[i].hash, hdr + 12, 20)) { g_seen = seq; return 0; }
   char hid[16];
   snprintf(hid, sizeof hid, "%02x%02x%02x%02x%02x%02x", hdr[12], hdr[13], hdr[14], hdr[15], hdr[16], hdr[17]);
-  if (br->n == WH_MAX_HUBS) { LOG("hub %s (HBC %llu B) has no delta, and no room for another hub build\n", hid, (unsigned long long)size); return 0; }
+  if (br->n == WH_MAX_HUBS) {
+    LOG("hub %s (HBC %llu B) has no delta, and no room for another hub build\n", hid, (unsigned long long)size);
+    g_seen = seq;
+    return 0;
+  }
   LOG("hub %s (HBC %llu B) has no delta in this payload: building one on the console\n", hid, (unsigned long long)size);
   uint8_t *hub = malloc((size_t)size);
-  if (!hub) { LOG("hub patch: out of memory for %llu B\n", (unsigned long long)size); return 0; }
+  if (!hub) { note_transient_fail(seq, "allocating hub buffer"); return 0; }
   for (uint64_t o = 0; o < size; o += 0x100000) {
     size_t n = size - o < 0x100000 ? (size_t)(size - o) : 0x100000;
     if (remote_read(pid, data + o, hub + o, n)) {
-      LOG("hub patch: reading the hub from ShellUI failed at %llu\n", (unsigned long long)o);
-      free(hub); return 0;
+      free(hub);
+      note_transient_fail(seq, "reading hub bytecode from ShellUI");
+      return 0;
     }
   }
+  /* Memory read succeeded completely: mark event handled & record build as tried. */
+  g_seen = seq;
+  g_retry_cnt = 0;
+  tried_record(size, hdr + 12);
   struct hp_result r;
   uint64_t t0 = (uint64_t)time(0);
   int rc = build_on_thread(hub, (size_t)size, &r);
