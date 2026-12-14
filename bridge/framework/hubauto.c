@@ -177,7 +177,6 @@ int wh_hubauto_poll(pid_t pid, struct wh_bridge *br){
   snprintf(hid, sizeof hid, "%02x%02x%02x%02x%02x%02x", hdr[12], hdr[13], hdr[14], hdr[15], hdr[16], hdr[17]);
   if (br->n == WH_MAX_HUBS) { LOG("hub %s (HBC %llu B) has no delta, and no room for another hub build\n", hid, (unsigned long long)size); return 0; }
   LOG("hub %s (HBC %llu B) has no delta in this payload: building one on the console\n", hid, (unsigned long long)size);
-  notify("WHBridge: new Welcome Hub build\nPatching it on the console...");
   uint8_t *hub = malloc((size_t)size);
   if (!hub) { LOG("hub patch: out of memory for %llu B\n", (unsigned long long)size); return 0; }
   for (uint64_t o = 0; o < size; o += 0x100000) {

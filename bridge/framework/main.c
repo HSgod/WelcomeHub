@@ -149,7 +149,6 @@ int main(void){
       wh_flog("activator", "warning: %s", wh_err);
     } else if (wh_updated) {
       wh_flog("activator", "Welcome Hub activated (visible 0->1 + SQLite triggers); reloading SceShellUI");
-      notify("WHBridge: Welcome Hub activated\nReloading ShellUI...");
       pid_t new_pid = wh_reload_shellui(pid);
       if (new_pid > 0) pid = new_pid;
       else wh_flog("activator", "SceShellUI reload timed out; sign out and sign in to apply");
@@ -169,20 +168,14 @@ int main(void){
   /* Stay resident as the widget asset server (the hub's Image only loads http://). */
   const char* why = "";
   int as = wh_asset_open(&gen, &why);
-  const char* hook = rc == WH_OK ? (reload ? "WHBridge reloaded" : "WHBridge loaded")
-                  : rc == WH_RC_FOREIGN_HOOK ? "WHBridge failed: hook owned by something else" : "WHBridge failed";
-  int plain = (rc == WH_OK || rc == WH_RC_FOREIGN_HOOK);   /* message already says it all */
-  char wsum[300] = "";
-  if (rc == WH_OK) {
-    if (wh_wbad) snprintf(wsum, sizeof wsum, "\nWidgets: %d loaded, %d failed (%s%s)", wh_wok, wh_wbad, wh_wfail, wh_wmore ? ", ..." : "");
-    else snprintf(wsum, sizeof wsum, "\nWidgets: %d loaded", wh_wok);
-  }
   if (as >= 0) {
-    if (plain) notify("%s  v%s%s\nAsset server: running", hook, WH_VERSION, wsum);
-    else notify("%s (rc=%d)  v%s\nAsset server: running", hook, rc, WH_VERSION);
+    if (rc == WH_OK) {
+      notify("WelcomeHub Activator\nRewritten by HSgod\nCredits: ghost1372 & geodox");
+    } else {
+      notify("WelcomeHub Activator failed (rc=%d)", rc);
+    }
     wh_asset_loop(as, gen, pid, br, rc == WH_OK);   /* does not return */
   }
-  if (plain) notify("%s  v%s%s\nAsset server: not running (%s)", hook, WH_VERSION, wsum, why);
-  else notify("%s (rc=%d)  v%s\nAsset server: not running (%s)", hook, rc, WH_VERSION, why);
+  notify("WelcomeHub Activator failed (%s)", why);
   return rc;
 }

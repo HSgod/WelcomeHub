@@ -916,7 +916,7 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
         int rl = 0, rr = wh_install_once(shell, br, &rl, my);
         if (rr == 0) {
           applied = candidate = wh_prelude_sig; candidate_since = 0; attempts = 0;
-          notify("Welcome Hub patched on this console  v%s\nReloading the hub", WH_VERSION);
+          wh_flog("hubpatch", "Welcome Hub patched on this console v%s; reloading hub", WH_VERSION);
           if (wh_reload_hub_async("hub-patched") == -1) pending_reload = "hub-patched";
         } else if (rr != WH_RC_SUPERSEDED) {
           notify("WHBridge: hub patched, reinstall failed (rc=%d)\nSend the payload again", rr);
@@ -964,7 +964,7 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
       wh_flog("installer", "reinstalling into SceShellUI pid %d", (int)np);
       int rr = wh_rehook(np, my, br);
       if (rr < 0) { wh_flog("assets", "server gen %u handed over to a newer install, exiting", my); close(s); _exit(0); }
-      if (rr == 0) { installed_at = time(0); wh_flog("installer", "reinstalled into SceShellUI pid %d", (int)np); notify("WHBridge reinstalled after ShellUI restart  v%s", WH_VERSION); }
+      if (rr == 0) { installed_at = time(0); wh_flog("installer", "reinstalled into SceShellUI pid %d", (int)np); }
       else { wh_flog("installer", "reinstall into pid %d failed rc=%d", (int)np, rr); notify("WHBridge: ShellUI restarted, reinstall failed (rc=%d)", rr); }
       continue;
     }
