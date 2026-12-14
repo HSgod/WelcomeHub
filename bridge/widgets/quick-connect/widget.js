@@ -94,7 +94,7 @@
     var rows = [
       { label: 'Payload', addr: host + ':' + payloadPort, live: null },
       { label: 'FTP', addr: 'ftp://' + host + ':' + ftpPort, live: null },
-      { label: 'WH Store', addr: 'http://' + host + ':8098/__store', live: status.store },
+      { label: 'WH Store', addr: 'http://' + host + ':8098', live: status.store },
       { label: 'BFPilot', addr: 'http://' + host + ':' + bfPort, live: status.bf }
     ];
 

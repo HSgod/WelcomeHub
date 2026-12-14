@@ -30,7 +30,7 @@ You need:
 While `WelcomeHub.elf` is running on your PS5, open this address on your phone or PC (connected to the same Wi-Fi/network):
 
 ```text
-http://<YOUR-PS5-IP>:8098/__store
+http://<YOUR-PS5-IP>:8098
 ```
 
 From there you can install widgets with one click, or upload any `.zip` file from the `widgets/` folder included in the download:
