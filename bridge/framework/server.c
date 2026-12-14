@@ -43,6 +43,7 @@
 #include "install.h"
 #include "prelude.h"
 #include "remote.h"
+#include "wh_signin.h"
 #include "util.h"
 
 /* System services for app launch (see wh_launch_action). */
@@ -773,6 +774,18 @@ static void wh_asset_conn(int c, int is_local){
     if (!strncmp(path, "__store/file?", 13)) wh_store_file(c, path + 13, body, have);
     else if (!strncmp(path, "__store/uninstall?", 18)) wh_store_uninstall(c, path + 18);
     else if (!strcmp(path, "__store/sources")) wh_store_sources(c, body, have);
+    else if (!strcmp(path, "__store/signin")) {
+      char err[192] = "";
+      if (wh_signin_apply(err, sizeof err) == 0) {
+        wh_flog("signin", "fake activate + sign-in applied");
+        wh_reply_json(c, 200, "{\"ok\":true}");
+      } else {
+        char resp[256];
+        wh_flog("signin", "failed: %s", err);
+        snprintf(resp, sizeof resp, "{\"ok\":false,\"error\":\"%s\"}", err);
+        wh_reply_json(c, 500, resp);
+      }
+    }
     else wh_reply(c, "404 Not Found");
     free(body);
     return;
@@ -782,6 +795,13 @@ static void wh_asset_conn(int c, int is_local){
   char* sp = strchr(path, ' '); if (sp) *sp = 0;
   if (!path[0] || !strcmp(path, "__store") || !strcmp(path, "__store/")) { g_store_active = time(0); wh_store_page(c); return; }
   if (!strcmp(path, "__store/state") || !strncmp(path, "__store/state?", 14)) { g_store_active = time(0); wh_store_state(c); return; }
+  if (!strcmp(path, "__store/account") || !strncmp(path, "__store/account?", 16)) {
+    char j[384];
+    g_store_active = time(0);
+    wh_signin_status_json(j, sizeof j);
+    wh_reply_json(c, 200, j);
+    return;
+  }
   if (!strcmp(path, "__reload") || !strncmp(path, "__reload?", 9)) { wh_reload_action(c); return; }
   if (!strcmp(path, "wh.log")) { wh_log_download(c); return; }
   if (!is_local) { wh_reply(c, "403 Forbidden"); return; }

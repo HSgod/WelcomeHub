@@ -521,6 +521,10 @@
         Sources
         <span class="nav-count" id="cntSrc">2</span>
       </button>
+      <button class="nav-btn" data-view="account">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+        Account Setup
+      </button>
     </nav>
 
     <div class="sidebar-foot">
@@ -589,6 +593,28 @@
           <input id="srcInput" type="url" placeholder="https://raw.githubusercontent.com/.../widgets.json">
           <button id="btnAddSrc" class="btn primary">Add Source</button>
         </div>
+      </div>
+    </section>
+
+    <!-- Account Setup View (Optional Fake Activate & Sign-In) -->
+    <section id="viewAccount" class="hidden">
+      <div class="page-head">
+        <div>
+          <h2>Account Setup</h2>
+          <p>Optional one-time offline activation &amp; fake sign-in required for Welcome Hub on offline profiles.</p>
+        </div>
+      </div>
+      <div class="panel">
+        <div id="accInfo" class="src-list">
+          <div class="src-item"><div class="src-info"><strong>Loading profile status...</strong></div></div>
+        </div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <button id="btnFakeSignIn" class="btn primary">Fake Activate &amp; Sign-In</button>
+          <button id="btnAccRefresh" class="btn sm">Refresh Status</button>
+        </div>
+        <p style="margin:14px 0 0;font-size:12.5px;color:var(--muted);line-height:1.5">
+          Safe mode: if your profile already has an Account ID, it is preserved so your game saves remain intact. A registry backup is saved automatically to <code>/data/wh-widgets/account_backups/</code>. After applying, sign out and sign back in (or reboot PS5) once.
+        </p>
       </div>
     </section>
   </main>
@@ -874,6 +900,23 @@
     });
   }
 
+  async function loadAccount() {
+    var box = $('accInfo');
+    try {
+      var r = await fetch('/__store/account', { cache: 'no-store' });
+      var d = await r.json();
+      if (!d || !d.ok) {
+        box.innerHTML = '<div class="src-item"><div class="src-info"><strong>Profile unavailable</strong><span>' + esc((d && d.error) || 'Sign in to a PS5 user profile first.') + '</span></div></div>';
+        return;
+      }
+      box.innerHTML =
+        '<div class="src-item"><div class="src-info"><strong>Profile: ' + esc(d.userName) + ' (Slot ' + d.slot + ')</strong><span>Account ID: ' + esc(d.accountId) + (d.hasBackup ? ' · Backup saved' : '') + '</span></div>' +
+        '<span class="tag ' + (d.signedIn ? 'inst' : 'upd') + '">' + (d.signedIn ? 'Signed In' : (d.activated ? 'Activated only' : 'Not Activated')) + '</span></div>';
+    } catch (e) {
+      box.innerHTML = '<div class="src-item"><div class="src-info"><strong>Error reading account</strong><span>' + esc(e.message || e) + '</span></div></div>';
+    }
+  }
+
   function switchView(v) {
     state.view = v;
     document.querySelectorAll('.nav-btn').forEach(function (b) {
@@ -882,6 +925,7 @@
     $('viewCatalog').classList.toggle('hidden', v !== 'discover' && v !== 'installed');
     $('viewUpload').classList.toggle('hidden', v !== 'upload');
     $('viewSources').classList.toggle('hidden', v !== 'sources');
+    $('viewAccount').classList.toggle('hidden', v !== 'account');
     if (v === 'discover') {
       $('viewTitle').textContent = 'Discover Widgets';
       $('viewSub').textContent = 'Browse community and official widgets for your PS5 Welcome Hub.';
@@ -894,6 +938,8 @@
       render();
     } else if (v === 'sources') {
       renderSources();
+    } else if (v === 'account') {
+      loadAccount();
     }
   }
 
@@ -1028,6 +1074,25 @@
   };
 
   $('btnLog').onclick = function () { window.location.href = '/wh.log'; };
+
+  $('btnAccRefresh').onclick = loadAccount;
+  $('btnFakeSignIn').onclick = async function () {
+    if (!confirm('Apply offline activation & fake sign-in to the current PS5 profile?\n\nExisting Account ID (and game saves) will be preserved, and a registry backup will be created first.')) return;
+    var btn = $('btnFakeSignIn');
+    btn.disabled = true;
+    toast('Applying fake activation & sign-in...', '');
+    try {
+      var r = await fetch('/__store/signin', { method: 'POST', body: '{}' });
+      var d = await r.json();
+      if (!r.ok || !d.ok) throw new Error((d && d.error) || ('HTTP ' + r.status));
+      await loadAccount();
+      toast('Done! Sign out and sign back in (or reboot PS5) once to see the Welcome Hub.', 'ok');
+    } catch (e) {
+      toast('Fake sign-in failed: ' + (e.message || e), 'err');
+    } finally {
+      btn.disabled = false;
+    }
+  };
 
   // Local ZIP drag & drop / file picker
   var dz = $('dropzone'), zi = $('zipInput');

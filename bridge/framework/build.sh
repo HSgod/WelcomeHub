@@ -27,6 +27,8 @@ BUILD="$(mktemp -d)"
 REPO_ROOT="$(cd "$SDK_ROOT/.." && pwd)"
 cp "$HERE"/*.c "$HERE"/*.h "$HERE"/embed.S "$HERE"/store.html "$BUILD"/
 cp "$REPO_ROOT/activator/wh_db.c" "$REPO_ROOT/activator/wh_db.h" "$BUILD"/
+cp "$REPO_ROOT/activator/wh_signin.c" "$REPO_ROOT/activator/wh_signin.h" "$BUILD"/
+cp "$REPO_ROOT/third_party/npdat/npdat_auth.h" "$REPO_ROOT/third_party/npdat/npdat_config.h" "$BUILD"/
 cp "$REPO_ROOT/third_party/sqlite/sqlite3.c" "$REPO_ROOT/third_party/sqlite/sqlite3.h" "$BUILD"/
 cp "$DELTAS"/deltas.S "$DELTAS"/deltas.h "$BUILD"/
 for d in "$DELTAS"/fw*.delta; do [ -f "$d" ] && cp "$d" "$BUILD"/; done
@@ -36,7 +38,8 @@ rc=0
 ( cd "$BUILD"
   "$CC" -Wall -g -o WelcomeHub.elf main.c util.c remote.c hookpoint.c \
         prelude.c server.c install.c bridge.c game.c hubpatch.c hubauto.c \
-        wh_db.c sqlite3.c embed.S deltas.S -lSceUserService -lkernel_sys 2>&1 | tail -15 )
+        wh_db.c wh_signin.c sqlite3.c embed.S deltas.S \
+        -lSceUserService -lSceSystemService -lSceRegMgr -lkernel_sys 2>&1 | tail -15 )
 if [ -f "$BUILD/WelcomeHub.elf" ]; then
   cp "$BUILD/WelcomeHub.elf" "$SDK_ROOT/out/WelcomeHub.elf"
   echo "OK -> out/WelcomeHub.elf ($(stat -c %s "$SDK_ROOT/out/WelcomeHub.elf") bytes)"

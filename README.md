@@ -9,9 +9,9 @@ One single PS5 payload (**`WelcomeHub.elf`**) that:
 
 ## Before You Start
 
-You need:
-1. A jailbroken PS5 on firmware **10.00 – 13.60** *(older firmwares below 10.00 do not have the Welcome Hub)*.
-2. **Fake account activation & fake sign-in** done on your profile (for example with [ProsperoManager](https://github.com/notmaj0r/ProsperoMgr/releases/)).
+You need a jailbroken PS5 on firmware **10.00 – 13.60** *(older firmwares below 10.00 do not have the Welcome Hub)*.
+
+If your profile is not fake-activated / fake-signed-in yet, you can do it in one click inside the built-in **Account Setup** tab at `http://<YOUR-PS5-IP>:8098` after launching `WelcomeHub.elf`.
 
 ---
 
@@ -55,4 +55,5 @@ From there you can install widgets with one click, or upload any `.zip` file fro
 
 * **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original Welcome Hub activation method.
 * **[geodox](https://github.com/geodox/ps5-wh-widgets)** — custom Welcome Hub widgets framework & Widget Store.
+* **[notmaj0r](https://github.com/notmaj0r/ProsperoMgr)** — offline account activation & PS5 fake sign-in implementation (GPL-3.0).
 * **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK.
