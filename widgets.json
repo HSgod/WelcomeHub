@@ -98,6 +98,20 @@
         "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/sticky-notes/config.json",
         "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/sticky-notes/widget.js"
       }
+    },
+    {
+      "id": "offline-trophies",
+      "name": "Offline Trophies",
+      "description": "Displays your local PS5/PS4 trophy counts and recent game completion progress completely offline.",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Gaming",
+      "size": 1,
+      "iconId": "trophy",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/offline-trophies/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/offline-trophies/widget.js"
+      }
     }
   ]
 }
