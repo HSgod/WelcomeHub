@@ -1,0 +1,19 @@
+{
+  "id": "mini-status",
+  "title": "MINI Status Strip",
+  "description": "Compact MINI pill showing live clock, APU temperature, and free console storage.",
+  "iconId": "ps5",
+  "size": 0,
+  "settings": [
+    {
+      "id": "unit",
+      "title": "Temperature unit",
+      "type": "choice",
+      "options": [
+        { "value": "c", "label": "Celsius" },
+        { "value": "f", "label": "Fahrenheit" }
+      ],
+      "default": "c"
+    }
+  ]
+}

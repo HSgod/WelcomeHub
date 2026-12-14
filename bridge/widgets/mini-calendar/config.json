@@ -1,0 +1,19 @@
+{
+  "id": "mini-calendar",
+  "title": "Mini Calendar",
+  "description": "Clean offline monthly calendar with today highlighted.",
+  "iconId": "date_time",
+  "size": 2,
+  "settings": [
+    {
+      "id": "weekStart",
+      "title": "First day of week",
+      "type": "choice",
+      "options": [
+        { "value": "mon", "label": "Monday" },
+        { "value": "sun", "label": "Sunday" }
+      ],
+      "default": "mon"
+    }
+  ]
+}
