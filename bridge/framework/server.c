@@ -45,6 +45,7 @@
 #include "remote.h"
 #include "wh_signin.h"
 #include "wh_trophies.h"
+#include "wh_playtime.h"
 #include "util.h"
 
 /* System services for app launch (see wh_launch_action). */
@@ -814,6 +815,7 @@ static void wh_asset_conn(int c, int is_local){
   if (!strcmp(path, "__stats") || !strncmp(path, "__stats?", 8)) { wh_stats_action(c); return; }
   if (!strcmp(path, "__game") || !strncmp(path, "__game?", 7)) { char j[400]; wh_game_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
   if (!strcmp(path, "__trophies") || !strncmp(path, "__trophies?", 11)) { char j[4096]; wh_trophies_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
+  if (!strcmp(path, "__playtime") || !strncmp(path, "__playtime?", 11)) { char j[4096]; wh_playtime_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
   if (!strcmp(path, "__backgrounds") || !strncmp(path, "__backgrounds?", 14)) { wh_backgrounds_list(c); return; }
   if (!strncmp(path, "__bg/", 5)) { wh_bg_asset(c, path + 5, range[0] ? range : 0); return; }
   char shown[100]; snprintf(shown, sizeof shown, "%s", path);   /* for refused-request log lines */

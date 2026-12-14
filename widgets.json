@@ -4,8 +4,8 @@
     {
       "id": "playtime-tracker",
       "name": "Playtime Tracker",
-      "description": "Tracks local playtime for your PS5/PS4 games offline using WHBridge.",
-      "version": "1.0.0",
+      "description": "Reads your full PS5/PS4 playtime history from sl2_log.db and tracks live game sessions.",
+      "version": "1.1.0",
       "author": "HSgod",
       "category": "Gaming",
       "size": 1,

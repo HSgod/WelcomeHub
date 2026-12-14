@@ -1,18 +1,17 @@
-// playtime-tracker - offline local playtime tracker powered by WHBridge /__game
-// and persistent storage (/__wget & /__wset).
+// playtime-tracker v1.1.0 - reads full historical PS5/PS4 playtime from
+// WelcomeHub.elf /__playtime (sl2_log.db) and adds live current-session time
+// from /__game.
 (function (wh) {
   var React = wh.React;
   var View = wh.View;
   var Label = wh.Label;
   var ce = React.createElement;
   var F = wh.FontSizePS;
-  var B = wh.Button;
 
   var BASE = 'http://127.0.0.1:8098';
+  var PLAYTIME_URL = BASE + '/__playtime';
   var GAME_URL = BASE + '/__game';
-  var STORE_ID = 'playtime-tracker-data';
   var POLL_MS = 15000;
-  var MAX_GAMES = 10;
 
   var styles = wh.StyleSheet.create({
     body: { flex: 1, padding: 16 },
@@ -22,24 +21,10 @@
     row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 26 },
     rowTall: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 32 },
     name: { fontSize: F.Size3XSmall, flex: 1, marginRight: 12 },
-    time: { fontSize: F.Size3XSmall, opacity: 0.7 },
+    time: { fontSize: F.Size3XSmall, opacity: 0.75 },
     dim: { fontSize: F.Size3XSmall, opacity: 0.6, marginTop: 10 },
     foot: { fontSize: F.Size3XSmall, opacity: 0.5, marginTop: 'auto' }
   });
-
-  function toHex(str) {
-    var out = '';
-    for (var i = 0; i < str.length; i++) {
-      var c = str.charCodeAt(i) & 0xff;
-      out += (c < 16 ? '0' : '') + c.toString(16);
-    }
-    return out;
-  }
-
-  function trimName(s) {
-    s = String(s || '').replace(/[^\x20-\x7e]/g, ' ').trim();
-    return s.length > 28 ? s.slice(0, 27) + '~' : s;
-  }
 
   function formatTime(sec) {
     sec = Math.max(0, Math.floor(sec || 0));
@@ -50,49 +35,38 @@
     return '<1m';
   }
 
-  function pruneGames(map) {
-    var keys = Object.keys(map || {});
-    if (keys.length <= MAX_GAMES) return map;
-    keys.sort(function (a, b) {
-      return (map[b].sec || 0) - (map[a].sec || 0);
-    });
-    var next = {};
-    for (var i = 0; i < MAX_GAMES; i++) next[keys[i]] = map[keys[i]];
-    return next;
-  }
-
-  function saveStore(map) {
-    try {
-      var payload = JSON.stringify({ g: pruneGames(map) });
-      if (payload.length > 1800) return;
-      fetch(BASE + '/__wset?w=' + STORE_ID + '&h=' + toHex(payload)).catch(function () {});
-    } catch (e) {}
-  }
-
   function PlaytimeTracker(props) {
     var settings = props.settings || {};
     var sortBy = settings.sort === 'recent' ? 'recent' : 'time';
+    var hubVisible = props.hubVisible !== false;
 
-    var gs = React.useState({}), games = gs[0], setGames = gs[1];
+    var hs = React.useState([]), history = hs[0], setHistory = hs[1];
     var ns = React.useState(null), nowPlaying = ns[0], setNowPlaying = ns[1];
     var ss = React.useState(0), sessionSec = ss[0], setSessionSec = ss[1];
-    var gamesRef = React.useRef({});
     var lastTidRef = React.useRef(null);
     var lastTickRef = React.useRef(Date.now());
-    var dirtyTicksRef = React.useRef(0);
 
+    // Fetch full historical playtime from sl2_log.db via /__playtime
+    React.useEffect(function () {
+      if (!hubVisible) return;
+      var live = true;
+      function loadHistory() {
+        fetch(PLAYTIME_URL)
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            if (live && d && d.ok && Array.isArray(d.games)) setHistory(d.games);
+          })
+          .catch(function () {});
+      }
+      loadHistory();
+      var hid = setInterval(loadHistory, 60000);
+      return function () { live = false; clearInterval(hid); };
+    }, [hubVisible]);
+
+    // Track currently running game session live via /__game
     React.useEffect(function () {
       var live = true;
-      fetch(BASE + '/__wget?w=' + STORE_ID)
-        .then(function (r) { return r.json(); })
-        .then(function (d) {
-          if (!live || !d || !d.g) return;
-          gamesRef.current = d.g;
-          setGames(d.g);
-        })
-        .catch(function () {});
-
-      function poll() {
+      function pollGame() {
         var now = Date.now();
         var dt = Math.round((now - lastTickRef.current) / 1000);
         if (dt < 1 || dt > 120) dt = Math.round(POLL_MS / 1000);
@@ -104,31 +78,14 @@
             if (!live) return;
             if (d && d.running && d.titleId) {
               var tid = String(d.titleId);
-              var nm = trimName(d.name || tid);
               if (lastTidRef.current !== tid) {
                 lastTidRef.current = tid;
                 setSessionSec(0);
               } else {
                 setSessionSec(function (v) { return v + dt; });
               }
-              setNowPlaying({ titleId: tid, name: nm });
-
-              var cur = Object.assign({}, gamesRef.current);
-              var prev = cur[tid] || { n: nm, s: 0, l: 0 };
-              cur[tid] = { n: nm, s: (prev.s || 0) + dt, l: Math.floor(now / 1000) };
-              gamesRef.current = cur;
-              setGames(cur);
-
-              dirtyTicksRef.current += 1;
-              if (dirtyTicksRef.current >= 4) {
-                dirtyTicksRef.current = 0;
-                saveStore(cur);
-              }
+              setNowPlaying({ id: tid, name: d.name || tid });
             } else {
-              if (lastTidRef.current && dirtyTicksRef.current > 0) {
-                dirtyTicksRef.current = 0;
-                saveStore(gamesRef.current);
-              }
               lastTidRef.current = null;
               setNowPlaying(null);
               setSessionSec(0);
@@ -136,17 +93,23 @@
           })
           .catch(function () {});
       }
-
-      poll();
-      var id = setInterval(poll, POLL_MS);
-      return function () { live = false; clearInterval(id); };
+      pollGame();
+      var gid = setInterval(pollGame, POLL_MS);
+      return function () { live = false; clearInterval(gid); };
     }, []);
 
-    wh.onPressed(B.Square, function () {
-      gamesRef.current = {};
-      setGames({});
-      setSessionSec(0);
-      saveStore({});
+    // Merge historical games with live running session
+    var list = history.map(function (g) {
+      var extra = (nowPlaying && nowPlaying.id === g.id) ? sessionSec : 0;
+      return { id: g.id, name: g.name || g.id, sec: (g.sec || 0) + extra, last: g.last || '' };
+    });
+    if (nowPlaying && !list.some(function (g) { return g.id === nowPlaying.id; })) {
+      list.unshift({ id: nowPlaying.id, name: nowPlaying.name, sec: sessionSec, last: '9999-99-99' });
+    }
+
+    list.sort(function (a, b) {
+      if (sortBy === 'recent') return b.last > a.last ? 1 : (b.last < a.last ? -1 : b.sec - a.sec);
+      return b.sec - a.sec;
     });
 
     var cfg = props.config || {};
@@ -156,36 +119,29 @@
     var rowH = compact ? 26 : 32;
     var usedH = 32 + 44 + (nowPlaying ? 26 : 0) + (H >= 280 ? 24 : 0);
     var maxRows = Math.max(1, Math.floor((H - usedH) / rowH));
-
-    var list = Object.keys(games).map(function (k) {
-      return { id: k, name: games[k].n || k, sec: games[k].s || 0, last: games[k].l || 0 };
-    });
-    list.sort(function (a, b) {
-      return sortBy === 'recent' ? (b.last - a.last) : (b.sec - a.sec);
-    });
-    list = list.slice(0, maxRows);
+    var visible = list.slice(0, maxRows);
 
     return ce(View, { style: { width: W, height: H, borderRadius: 16, overflow: 'hidden' } },
       ce(View, { style: styles.body },
         ce(wh.Title, {
           iconId: cfg.iconId || 'trophy',
-          badge: props.focused ? 'Square: reset' : null
+          badge: list.length ? (list.length + ' games') : null
         }, cfg.title || 'Playtime Tracker'),
         nowPlaying
           ? ce(View, { style: styles.nowRow },
               ce(View, { style: styles.dot }),
               ce(Label, { style: styles.nowText, numberOfLines: 1 },
-                nowPlaying.name + ' (' + formatTime(sessionSec) + ')'))
+                nowPlaying.name + ' (+' + formatTime(sessionSec) + ')'))
           : null,
-        list.length > 0
-          ? list.map(function (item) {
+        visible.length > 0
+          ? visible.map(function (item) {
               return ce(View, { key: item.id, style: compact ? styles.row : styles.rowTall },
                 ce(Label, { style: styles.name, numberOfLines: 1 }, item.name),
                 ce(Label, { style: styles.time }, formatTime(item.sec)));
             })
-          : ce(Label, { style: styles.dim }, 'No playtime recorded yet. Launch a game to start tracking.'),
+          : ce(Label, { style: styles.dim }, 'Reading PS5 activity log (sl2_log.db)...'),
         !compact
-          ? ce(Label, { style: styles.foot }, 'Options: sort order  •  Square: clear history')
+          ? ce(Label, { style: styles.foot }, 'History from PS5 sl2_log.db  |  Options: sort order')
           : null
       )
     );
