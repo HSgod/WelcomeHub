@@ -62,14 +62,15 @@ jobs:
 
       - name: Collect artifacts
         run: |
-          mkdir -p dist
+          mkdir -p dist/widgets
           cp dev/WelcomeHubActivator-*.elf dist/
           cp wh-widgets/out/wh_bridge.elf dist/wh_bridge.elf
           cp wh-widgets/out/wh_kill.elf dist/wh_kill.elf
+          cp wh-widgets/out/*.zip dist/widgets/
           (cd dist && sha256sum *.elf > SHA256SUMS.txt)
 
       - name: Upload ELF artifacts
         uses: actions/upload-artifact@v7
         with:
           name: WelcomeHub-ELFs
-          path: dist/*
+          path: dist/

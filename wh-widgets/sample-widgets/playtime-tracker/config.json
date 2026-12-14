@@ -1,0 +1,19 @@
+{
+  "id": "playtime-tracker",
+  "title": "Playtime Tracker",
+  "description": "Tracks local playtime for your PS5/PS4 games offline using WHBridge.",
+  "iconId": "trophy",
+  "size": 1,
+  "settings": [
+    {
+      "id": "sort",
+      "title": "Sort order",
+      "type": "choice",
+      "options": [
+        { "value": "time", "label": "Most played" },
+        { "value": "recent", "label": "Recently played" }
+      ],
+      "default": "time"
+    }
+  ]
+}
