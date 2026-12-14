@@ -35,22 +35,20 @@
 #include <ps5/kernel.h>
 #include "config.h"
 #include "db.h"
-#include "server.h"
 
-int sceUserServiceInitialize(void *arg);
-int sceSystemServiceLaunchWebBrowser(const char *uri, void *arg);
+typedef struct notify_request {
+	char useless1[45];
+	char message[3075];
+} notify_request_t;
 
-static void launch_ps5_browser(void) {
-	char url[128];
-	int init_result;
+int sceKernelSendNotificationRequest(int, notify_request_t *, size_t, int);
 
-	init_result = sceUserServiceInitialize(NULL);
-	if(init_result != 0) {
-		return;
-	}
+static void
+send_notification(const char *message) {
+	notify_request_t req = {0};
 
-	snprintf(url, sizeof(url), "http://127.0.0.1:%d", WELCOMEHUB_WEB_PORT);
-	(void)sceSystemServiceLaunchWebBrowser(url, NULL);
+	snprintf(req.message, sizeof req.message, "%s", message);
+	(void)sceKernelSendNotificationRequest(0, &req, sizeof req, 0);
 }
 
 static int
@@ -144,17 +142,25 @@ main(void) {
 	static const char database_path[] = WELCOMEHUB_DB_PATH;
 	static const char backup_path[] = WELCOMEHUB_DB_BACKUP;
 	uint32_t firmware_version = kernel_get_fw_version();
+	char error_message[256] = {0};
+	int was_updated = 0;
 
-	if(firmware_version >= WELCOMEHUB_MIN_FW) {
-		char error_message[256];
-
-		/* Best effort: EEXIST just means a backup is already there. */
-		(void)copy_file(database_path, backup_path);
-		/* Keep the UI available even if activation fails. */
-		(void)welcomehub_activate(database_path, error_message, sizeof error_message);
+	if(firmware_version < WELCOMEHUB_MIN_FW) {
+		send_notification("WelcomeHubActivator: Firmware 10.00+ required.");
+		return -1;
 	}
 
-	launch_ps5_browser();
-	welcomehub_server_run(database_path, WELCOMEHUB_WEB_PORT, firmware_version);
+	/* Best effort: EEXIST just means a backup is already there. */
+	(void)copy_file(database_path, backup_path);
+
+	if(welcomehub_activate(database_path, &was_updated,
+						   error_message, sizeof error_message) != 0) {
+		send_notification(error_message);
+		return -1;
+	}
+
+	if(was_updated) {
+		send_notification("Welcome Hub activated (auto-lock enabled). Sign out and sign in once to apply.");
+	}
 	return 0;
 }

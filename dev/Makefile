@@ -7,20 +7,19 @@ else
     $(error PS5_PAYLOAD_SDK is undefined)
 endif
 
-PAYLOAD_VERSION ?= v1.2.0
+PAYLOAD_VERSION ?= v1.2.1-headless
 ELF := WelcomeHubActivator-$(PAYLOAD_VERSION).elf
-SOURCES := main.c db.c server.c sqlite/sqlite3.c
-HEADERS := config.h db.h server.h sqlite/sqlite3.h
-ASSETS  := web/index.html
+SOURCES := main.c db.c sqlite/sqlite3.c
+HEADERS := config.h db.h sqlite/sqlite3.h
 CPPFLAGS := -DWELCOMEHUB_PAYLOAD_VERSION=\"$(PAYLOAD_VERSION)\"
 CFLAGS := -Wall -Werror -Os
-LDLIBS := -lSceUserService -lSceSystemService
+LDLIBS :=
 
 .PHONY: all clean test debug
 
 all: $(ELF)
 
-$(ELF): $(SOURCES) $(HEADERS) $(ASSETS)
+$(ELF): $(SOURCES) $(HEADERS)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -o $@ $(SOURCES) $(LDLIBS)
 
 clean:

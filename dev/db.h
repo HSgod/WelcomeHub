@@ -11,7 +11,13 @@ int welcomehub_get_visible(const char *database_path, int *visible,
 int welcomehub_set_visible(const char *database_path, int visible,
                            char *error_message, size_t error_message_size);
 
-/* One-time fix: make sure the Welcome Hub entries exist. Returns 0 on success. */
-int welcomehub_activate(const char *database_path, char *error_message, size_t error_message_size);
+/*
+ * Activate Welcome Hub: ensure tbl_contentinfo entry exists, force visible=1
+ * in every tbl_iconinfo_* table, and install SQLite triggers to keep visible=1.
+ * Sets *was_updated to 1 if any table had visible != 1 before the update.
+ * Returns 0 on success.
+ */
+int welcomehub_activate(const char *database_path, int *was_updated,
+                        char *error_message, size_t error_message_size);
 
 #endif

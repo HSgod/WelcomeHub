@@ -267,7 +267,50 @@ table_has_required_columns(sqlite3 *db, const char *table_name,
 
 
 static int
-process_iconinfo_table(sqlite3 *db, const char *table_name, int *has_target, char *error_message,
+ensure_visible_triggers(sqlite3 *db, const char *table_name,
+						char *error_message, size_t error_message_size) {
+	char *sql = NULL;
+	char *exec_error = NULL;
+	int result;
+
+	sql = sqlite3_mprintf(
+		"CREATE TRIGGER IF NOT EXISTS \"trg_wh_keep_visible_upd_%w\" "
+		"AFTER UPDATE OF \"visible\" ON \"%w\" "
+		"WHEN NEW.\"titleId\" = '" WELCOMEHUB_TITLE_ID "' AND NEW.\"visible\" = 0 "
+		"BEGIN "
+		"  UPDATE \"%w\" SET \"visible\" = 1 WHERE \"titleId\" = '" WELCOMEHUB_TITLE_ID "'; "
+		"END; "
+		"CREATE TRIGGER IF NOT EXISTS \"trg_wh_keep_visible_ins_%w\" "
+		"AFTER INSERT ON \"%w\" "
+		"WHEN NEW.\"titleId\" = '" WELCOMEHUB_TITLE_ID "' AND NEW.\"visible\" = 0 "
+		"BEGIN "
+		"  UPDATE \"%w\" SET \"visible\" = 1 WHERE \"titleId\" = '" WELCOMEHUB_TITLE_ID "'; "
+		"END;",
+		table_name, table_name, table_name,
+		table_name, table_name, table_name);
+	if(!sql) {
+		snprintf(error_message, error_message_size,
+				 "Out of memory preparing visibility triggers.");
+		return -1;
+	}
+
+	result = sqlite3_exec(db, sql, NULL, NULL, &exec_error);
+	sqlite3_free(sql);
+	if(result != SQLITE_OK) {
+		snprintf(error_message, error_message_size,
+				 "Create visibility triggers failed: %s",
+				 exec_error ? exec_error : sqlite3_errmsg(db));
+		sqlite3_free(exec_error);
+		return -1;
+	}
+	sqlite3_free(exec_error);
+	return 0;
+}
+
+
+static int
+process_iconinfo_table(sqlite3 *db, const char *table_name, int *has_target,
+					   int *was_updated, char *error_message,
 					   size_t error_message_size) {
 	char *sql = NULL;
 	sqlite3_stmt *statement = NULL;
@@ -276,6 +319,7 @@ process_iconinfo_table(sqlite3 *db, const char *table_name, int *has_target, cha
 	int result;
 
 	*has_target = 0;
+	*was_updated = 0;
 	if(table_has_required_columns(db, table_name, &has_required_columns,
 								  error_message, error_message_size) != 0) {
 		return -1;
@@ -345,10 +389,48 @@ process_iconinfo_table(sqlite3 *db, const char *table_name, int *has_target, cha
 		return -1;
 	}
 	*has_target = 1;
-	/*
-	 * Preserve the user's last chosen state. Re-launching the payload must not
-	 * silently re-enable Welcome Hub if it was deliberately turned off.
-	 */
+
+	if(visible == 0) {
+		sql = sqlite3_mprintf(
+			"UPDATE \"%w\" SET \"visible\" = 1 WHERE \"titleId\" = ?1",
+			table_name);
+		if(!sql) {
+			snprintf(error_message, error_message_size,
+					 "Out of memory preparing icon table update.");
+			return -1;
+		}
+		result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
+		sqlite3_free(sql);
+		sql = NULL;
+		if(result != SQLITE_OK) {
+			set_sqlite_error(error_message, error_message_size,
+							 "Prepare icon table update failed", db);
+			goto fail;
+		}
+		result = sqlite3_bind_text(statement, 1, WELCOMEHUB_TITLE_ID, -1, SQLITE_STATIC);
+		if(result != SQLITE_OK) {
+			set_sqlite_error(error_message, error_message_size,
+							 "Bind Welcome Hub title ID failed", db);
+			goto fail;
+		}
+		result = sqlite3_step(statement);
+		if(result != SQLITE_DONE) {
+			set_sqlite_error(error_message, error_message_size,
+							 "Update icon table failed", db);
+			goto fail;
+		}
+		result = sqlite3_finalize(statement);
+		statement = NULL;
+		if(result != SQLITE_OK) {
+			return set_sqlite_error(error_message, error_message_size,
+								"Finish icon table update failed", db);
+		}
+		*was_updated = 1;
+	}
+
+	if(ensure_visible_triggers(db, table_name, error_message, error_message_size) != 0) {
+		return -1;
+	}
 	return 0;
 
 fail:
@@ -467,7 +549,8 @@ fail:
 
 
 int
-welcomehub_activate(const char *database_path, char *error_message, size_t error_message_size) {
+welcomehub_activate(const char *database_path, int *was_updated,
+					char *error_message, size_t error_message_size) {
 	static const char query[] =
 		"SELECT name FROM sqlite_master "
 		"WHERE type = 'table' AND name GLOB 'tbl_iconinfo_*'";
@@ -476,8 +559,12 @@ welcomehub_activate(const char *database_path, char *error_message, size_t error
 	int transaction_open = 0;
 	int table_count = 0;
 	int target_count = 0;
+	int updated_count = 0;
 	int result;
 
+	if(was_updated) {
+		*was_updated = 0;
+	}
 	result = sqlite3_open_v2(database_path, &db,
 							 SQLITE_OPEN_READWRITE | SQLITE_OPEN_FULLMUTEX, NULL);
 	if(result != SQLITE_OK) {
@@ -514,6 +601,7 @@ welcomehub_activate(const char *database_path, char *error_message, size_t error
 	while((result = sqlite3_step(statement)) == SQLITE_ROW) {
 		const unsigned char *table_name = sqlite3_column_text(statement, 0);
 		int has_target = 0;
+		int table_updated = 0;
 
 		if(!table_name) {
 			snprintf(error_message, error_message_size,
@@ -522,10 +610,11 @@ welcomehub_activate(const char *database_path, char *error_message, size_t error
 		}
 		table_count++;
 		if(process_iconinfo_table(db, (const char *)table_name, &has_target,
-							  error_message, error_message_size) != 0) {
+							  &table_updated, error_message, error_message_size) != 0) {
 			goto fail;
 		}
 		target_count += has_target;
+		updated_count += table_updated;
 	}
 	if(result != SQLITE_DONE) {
 		set_sqlite_error(error_message, error_message_size,
@@ -566,6 +655,9 @@ welcomehub_activate(const char *database_path, char *error_message, size_t error
 		snprintf(error_message, error_message_size,
 				 "Close app.db failed: %s", sqlite3_errstr(result));
 		return -1;
+	}
+	if(was_updated) {
+		*was_updated = updated_count > 0;
 	}
 	return 0;
 
