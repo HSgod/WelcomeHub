@@ -1,4 +1,4 @@
-name: Build ELF
+name: Build ELFs
 
 on:
   push:
@@ -15,10 +15,15 @@ jobs:
         with:
           submodules: recursive
 
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
       - name: Install toolchain
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang lld make wget
+          sudo apt-get install -y --no-install-recommends clang lld make wget zip
 
       - name: Build PS5 Payload SDK
         run: |
@@ -26,11 +31,45 @@ jobs:
           make -C sdk DESTDIR="$SDK_DIR" install
           echo "PS5_PAYLOAD_SDK=$SDK_DIR" >> "$GITHUB_ENV"
 
-      - name: Build ELF
+      - name: Build standalone headless WelcomeHubActivator ELF
         run: make -C dev
 
-      - name: Upload ELF artifact
+      - name: Build minified widget loader
+        run: |
+          npm --prefix wh-widgets/tools ci
+          node wh-widgets/tools/build_loader.js
+
+      - name: Generate on-console auto-patch deltas table
+        run: |
+          mkdir -p wh-widgets/out/deltas
+          cat <<'EOF' > wh-widgets/out/deltas/deltas.h
+          /* Generated for on-console auto-patching (hubauto.c) */
+          #ifndef WH_DELTAS_H
+          #define WH_DELTAS_H
+          #include <stdint.h>
+
+          #define WH_DELTA_TABLE { 0, 0, 0, "{}" }
+          #define WH_DELTA_FWS "on-console auto-patch"
+          #endif
+          EOF
+          cat <<'EOF' > wh-widgets/out/deltas/deltas.S
+          /* No prebuilt deltas; hubauto.c patches on the console */
+          .section .rodata
+          EOF
+
+      - name: Build all-in-one WHBridge ELF
+        run: bash wh-widgets/framework/build.sh
+
+      - name: Collect artifacts
+        run: |
+          mkdir -p dist
+          cp dev/WelcomeHubActivator-*.elf dist/
+          cp wh-widgets/out/wh_bridge.elf dist/wh_bridge.elf
+          cp wh-widgets/out/wh_kill.elf dist/wh_kill.elf
+          (cd dist && sha256sum *.elf > SHA256SUMS.txt)
+
+      - name: Upload ELF artifacts
         uses: actions/upload-artifact@v7
         with:
-          name: WelcomeHubActivator-elf
-          path: dev/WelcomeHubActivator-*.elf
+          name: WelcomeHub-ELFs
+          path: dist/*

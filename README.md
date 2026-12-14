@@ -1,57 +1,57 @@
-# WelcomeHubActivator
+# WelcomeHubActivator (Headless + All-in-One WHBridge)
 
-A PS5 ELF payload that enables the Welcome Hub.
+A PS5 ELF payload suite for firmware **10.00–13.60** that activates the native **Welcome Hub** (`NPXS40063`), locks its visibility permanently in `app.db` using SQLite triggers, and optionally bundles **[ps5-wh-widgets](https://github.com/geodox/ps5-wh-widgets)** (`wh_bridge.elf`) into a single autostart ELF.
 
-![WelcomeHubActivator](https://raw.githubusercontent.com/ghost1372/App-Resources/refs/heads/main/PS5-Payloads/WelcomeHubActivator/1.png)
+---
+
+## Payloads Included
+
+| File | What it does | Autostart needed? |
+| --- | --- | --- |
+| **`wh_bridge.elf`** *(All-in-One)* | Activates Welcome Hub + installs SQLite auto-lock triggers + automatically reloads `SceShellUI` if `visible` was `0` + loads custom Welcome Hub widgets & asset server. | **Yes** (replaces both `WelcomeHubActivator` and `WelcomeHubBridge`) |
+| **`WelcomeHubActivator-v1.2.1-headless.elf`** | Lightweight, headless activator (no browser UI, no HTTP server). Ensures `tbl_contentinfo`, sets `visible = 1`, installs SQLite auto-lock triggers, and exits silently if already active. | **No** (run once; optional as a safeguard) |
+| **`wh_kill.elf`** | Utility payload to cleanly respawn `SceShellUI` while keeping the jailbreak active. | No |
+
+---
+
+## How It Works
+
+1. **Database Backup:** Automatically backs up `/system_data/priv/mms/app.db` to `/system_data/priv/mms/app.bckdb` once (never overwrites an existing backup).
+2. **Activation & Normalization:** Ensures the `NPXS40063` entry exists in `tbl_contentinfo` and sets `visible = 1` across all `tbl_iconinfo_*` tables.
+3. **SQLite Auto-Lock Triggers:** Installs `AFTER UPDATE` and `AFTER INSERT` SQLite triggers (`trg_wh_keep_visible_upd_*` and `trg_wh_keep_visible_ins_*`) directly inside `app.db`. Whenever the PS5 OS attempts to hide the Welcome Hub (e.g. after DNS / NanoDNS checks — even before jailbreak loads), SQLite immediately restores `visible = 1`.
+4. **Automatic `SceShellUI` Reload (`wh_bridge.elf`):** If `visible` was `0` when `wh_bridge.elf` started, it automatically respawns `SceShellUI`, waits for the new PID, and attaches the widget hook immediately. On subsequent boots (`visible` already `1`), `SceShellUI` is left untouched.
+5. **On-Console Widget Patching:** `wh_bridge.elf` uses `hubauto.c` to patch your console's Welcome Hub build on first open and caches the delta in `/data/wh-widgets/hubs/`.
+
+---
 
 ## Requirements
 
-- A PS5 payload loader capable of running this ELF and a console running supported firmware `10.00`–`13.60`.
-- You need to perform fake account activation and fake sign-in beforehand. You can use [**ProsperoManager**](https://github.com/notmaj0r/ProsperoMgr/releases/) to complete both steps.
+* PS5 running firmware **10.00–13.60** (Welcome Hub does not exist below 10.00).
+* Fake account activation & fake sign-in completed beforehand (e.g. via [ProsperoManager](https://github.com/notmaj0r/ProsperoMgr/releases/)).
+* If the Welcome Hub fails to load, your console may need a **System Feature Update** (not a regular System Software Update).
 
-> [!IMPORTANT]
-> This payload supports PS5 firmware 10.00–13.60. Welcome Hub was introduced in firmware 10.00+, so it is not available on firmware versions below 10.00. Therefore, the Welcome Hub cannot be activated on those versions.
+---
 
-> [!WARNING]
-> If Welcome Hub fails to activate, your console may need a **System Feature Update**. This is different from a regular **System Software Update**.
->
-> 1. Disable automatic downloads and installation of system software updates.
-> 2. Connect your console to the internet.
-> 3. Check for available **System Feature Updates** and install them if necessary.
-> 4. **Important:** Make sure you do not download or install a regular System Software Update, as this may update your console's firmware.
+## Building
 
-## How to Use
+Pre-built ELFs are automatically compiled on every push via **GitHub Actions** (`.github/workflows/build.yml`) and uploaded as the **`WelcomeHub-ELFs`** artifact.
 
-1. Download the latest `WelcomeHubActivator.elf` from the [GitHub Releases](https://github.com/ghost1372/WelcomeHubActivator/releases) page.
-2. Send the ELF to your PS5 using [Payload Sender](https://github.com/ghost1372/payloadsender) or [payload manager](https://github.com/itsPLK/ps5-payload-manager) payload.
-3. Wait for the **Welcome Hub activated** confirmation message.
-4. Sign out of your account and sign in again to see the changes.
+To build locally on Linux / WSL2 with [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk):
 
+```sh
+# Standalone headless activator
+make -C dev
 
-## How to compile
+# All-in-one WHBridge + Activator
+npm --prefix wh-widgets/tools ci
+node wh-widgets/tools/build_loader.js
+bash wh-widgets/framework/build.sh
+```
 
-> [!Note]
-> You need Linux, but You can use Windows and WSL2 to compile this project.
+---
 
-1. Install or prepare the [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk).
+## Credits
 
-2. From the project directory, run:
-
-   ```sh
-    make
-   ```
-
-The output is `WelcomeHubActivator.elf`.
-
-> [!TIP] 
-> Creates a backup of `/system_data/priv/mms/app.db` at `/system_data/priv/mms/app.bckdb` before making any modifications, allowing the original database to be restored if anything goes wrong.
-
-> [!TIP]
-> You only need to inject the payload once. After activation, the changes persist even if you restart or shut down your PS5. You don’t need to run the payload again.
-
-> [!Warning]
-> The images are just photos from Google. Online features won't be available until you sign in to PSN. Only the Storage, Controller, Trophy, and Animated Background widgets work offline.
-
-<img width="1600" height="900" alt="image" src="https://github.com/user-attachments/assets/129af97d-9bba-460b-9b35-c505863018a3" />
-
-<img width="739" height="415" alt="image" src="https://github.com/user-attachments/assets/834854b5-0972-485d-86c6-d78c25990207" />
+* **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original `WelcomeHubActivator` payload and `app.db` / `tbl_contentinfo` fix.
+* **[geodox](https://github.com/geodox/ps5-wh-widgets)** — `ps5-wh-widgets` (`wh_bridge.elf`, on-console `hubauto` patcher, widget loader, and `wh_kill.elf`).
+* **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK (`prospero-clang` toolchain).
