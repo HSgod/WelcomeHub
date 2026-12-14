@@ -1,0 +1,36 @@
+name: Build ELF
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+
+      - name: Install toolchain
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends clang lld make wget
+
+      - name: Build PS5 Payload SDK
+        run: |
+          SDK_DIR="$HOME/ps5-payload-sdk"
+          make -C sdk DESTDIR="$SDK_DIR" install
+          echo "PS5_PAYLOAD_SDK=$SDK_DIR" >> "$GITHUB_ENV"
+
+      - name: Build ELF
+        run: make -C dev
+
+      - name: Upload ELF artifact
+        uses: actions/upload-artifact@v7
+        with:
+          name: WelcomeHubActivator-elf
+          path: dev/WelcomeHubActivator-*.elf
