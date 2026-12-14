@@ -31,10 +31,35 @@
 #include "hubauto.h"
 #include "install.h"
 #include "prelude.h"
+#include <signal.h>
 #include "remote.h"
 #include "server.h"
 #include "util.h"
-#include "wh_activator.h"
+#include "wh_db.h"
+
+static pid_t wh_reload_shellui(pid_t old_pid) {
+  int mk = open(WH_KILL_MARK, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+  if (mk >= 0) { (void)!write(mk, "kill\n", 5); close(mk); }
+
+  pid_t me = getpid();
+  uint8_t caps[16], priv[16];
+  memset(priv, 0xff, sizeof priv);
+  uint64_t authid = kernel_get_ucred_authid(me);
+  kernel_get_ucred_caps(me, caps);
+  kernel_set_ucred_authid(me, 0x4800000000010003l);
+  kernel_set_ucred_caps(me, priv);
+  int r = kill(old_pid, SIGKILL);
+  kernel_set_ucred_authid(me, authid);
+  kernel_set_ucred_caps(me, caps);
+  if (r != 0) return -1;
+
+  for (int i = 0; i < 60; i++) {
+    usleep(250000);
+    pid_t npid = find_pid("SceShellUI");
+    if (npid > 0 && npid != old_pid) { sleep(2); return npid; }
+  }
+  return -1;
+}
 
 /* The Welcome Hub builds on this console, for wh.log: consoles on one firmware
  * can run different hubs. ShellUI loads the over-the-air copy when it exists,
@@ -120,12 +145,12 @@ int main(void){
   {
     int wh_updated = 0;
     char wh_err[256] = "";
-    if (wh_activator_ensure(fw, &wh_updated, wh_err, sizeof wh_err) != 0) {
+    if (wh_db_ensure(NULL, NULL, fw, &wh_updated, wh_err, sizeof wh_err) != 0) {
       wh_flog("activator", "warning: %s", wh_err);
     } else if (wh_updated) {
       wh_flog("activator", "Welcome Hub activated (visible 0->1 + SQLite triggers); reloading SceShellUI");
       notify("WHBridge: Welcome Hub activated\nReloading ShellUI...");
-      pid_t new_pid = wh_activator_reload_shellui(pid);
+      pid_t new_pid = wh_reload_shellui(pid);
       if (new_pid > 0) pid = new_pid;
       else wh_flog("activator", "SceShellUI reload timed out; sign out and sign in to apply");
     } else {

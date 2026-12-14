@@ -32,17 +32,17 @@ jobs:
           echo "PS5_PAYLOAD_SDK=$SDK_DIR" >> "$GITHUB_ENV"
 
       - name: Build standalone headless WelcomeHubActivator ELF
-        run: make -C dev
+        run: make -C activator
 
       - name: Build minified widget loader
         run: |
-          npm --prefix wh-widgets/tools ci
-          node wh-widgets/tools/build_loader.js
+          npm --prefix bridge/tools ci
+          node bridge/tools/build_loader.js
 
       - name: Generate on-console auto-patch deltas table
         run: |
-          mkdir -p wh-widgets/out/deltas
-          cat <<'EOF' > wh-widgets/out/deltas/deltas.h
+          mkdir -p bridge/out/deltas
+          cat <<'EOF' > bridge/out/deltas/deltas.h
           /* Generated for on-console auto-patching (hubauto.c) */
           #ifndef WH_DELTAS_H
           #define WH_DELTAS_H
@@ -52,21 +52,21 @@ jobs:
           #define WH_DELTA_FWS "on-console auto-patch"
           #endif
           EOF
-          cat <<'EOF' > wh-widgets/out/deltas/deltas.S
+          cat <<'EOF' > bridge/out/deltas/deltas.S
           /* No prebuilt deltas; hubauto.c patches on the console */
           .section .rodata
           EOF
 
       - name: Build all-in-one WHBridge ELF
-        run: bash wh-widgets/framework/build.sh
+        run: bash bridge/framework/build.sh
 
       - name: Collect artifacts
         run: |
           mkdir -p dist/widgets
-          cp dev/WelcomeHubActivator-*.elf dist/
-          cp wh-widgets/out/wh_bridge.elf dist/wh_bridge.elf
-          cp wh-widgets/out/wh_kill.elf dist/wh_kill.elf
-          cp wh-widgets/out/*.zip dist/widgets/
+          cp activator/WelcomeHubActivator-*.elf dist/
+          cp bridge/out/wh_bridge.elf dist/wh_bridge.elf
+          cp bridge/out/wh_kill.elf dist/wh_kill.elf
+          cp bridge/out/*.zip dist/widgets/
           (cd dist && sha256sum *.elf > SHA256SUMS.txt)
 
       - name: Upload ELF artifacts

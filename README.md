@@ -1,6 +1,6 @@
 # WelcomeHubActivator (Headless + All-in-One WHBridge)
 
-A PS5 ELF payload suite for firmware **10.00–13.60** that activates the native **Welcome Hub** (`NPXS40063`), locks its visibility permanently in `app.db` using SQLite triggers, and optionally bundles **[ps5-wh-widgets](https://github.com/geodox/ps5-wh-widgets)** (`wh_bridge.elf`) into a single autostart ELF.
+A PS5 ELF payload suite for firmware **10.00–13.60** that activates the native **Welcome Hub** (`NPXS40063`), locks its visibility permanently in `app.db` using SQLite triggers, and bundles **[ps5-wh-widgets](https://github.com/geodox/ps5-wh-widgets)** (`wh_bridge.elf`) + custom widgets into a single clean repository.
 
 ---
 
@@ -9,8 +9,22 @@ A PS5 ELF payload suite for firmware **10.00–13.60** that activates the native
 | File | What it does | Autostart needed? |
 | --- | --- | --- |
 | **`wh_bridge.elf`** *(All-in-One)* | Activates Welcome Hub + installs SQLite auto-lock triggers + automatically reloads `SceShellUI` if `visible` was `0` + loads custom Welcome Hub widgets & asset server. | **Yes** (replaces both `WelcomeHubActivator` and `WelcomeHubBridge`) |
-| **`WelcomeHubActivator-v1.2.1-headless.elf`** | Lightweight, headless activator (no browser UI, no HTTP server). Ensures `tbl_contentinfo`, sets `visible = 1`, installs SQLite auto-lock triggers, and exits silently if already active. | **No** (run once; optional as a safeguard) |
+| **`WelcomeHubActivator-v2.0.0.elf`** | Lightweight, headless activator (no browser UI, no HTTP server). Ensures `tbl_contentinfo`, sets `visible = 1`, installs SQLite auto-lock triggers, and exits silently if already active. | **No** (run once; optional as a safeguard) |
 | **`wh_kill.elf`** | Utility payload to cleanly respawn `SceShellUI` while keeping the jailbreak active. | No |
+
+---
+
+## Repository Structure
+
+```text
+├── activator/            # Rewritten headless activator & shared wh_db.c core
+├── bridge/
+│   ├── framework/        # WHBridge C runtime, loader.js, Widget Store & build.sh
+│   ├── tools/            # Loader minifier & fidmaps
+│   └── widgets/          # Built-in & custom widgets (incl. playtime-tracker, quick-connect)
+├── third_party/sqlite/   # Shared SQLite amalgamation
+└── sdk/                  # ps5-payload-dev/sdk submodule
+```
 
 ---
 
@@ -34,18 +48,18 @@ A PS5 ELF payload suite for firmware **10.00–13.60** that activates the native
 
 ## Building
 
-Pre-built ELFs are automatically compiled on every push via **GitHub Actions** (`.github/workflows/build.yml`) and uploaded as the **`WelcomeHub-ELFs`** artifact.
+Pre-built ELFs and packaged widget `.zip` files are automatically compiled on every push via **GitHub Actions** (`.github/workflows/build.yml`) and uploaded as the **`WelcomeHub-ELFs`** artifact.
 
 To build locally on Linux / WSL2 with [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk):
 
 ```sh
 # Standalone headless activator
-make -C dev
+make -C activator
 
-# All-in-one WHBridge + Activator
-npm --prefix wh-widgets/tools ci
-node wh-widgets/tools/build_loader.js
-bash wh-widgets/framework/build.sh
+# All-in-one WHBridge + Activator + widget zips
+npm --prefix bridge/tools ci
+node bridge/tools/build_loader.js
+bash bridge/framework/build.sh
 ```
 
 ---

@@ -24,8 +24,10 @@ CC="$PS5_PAYLOAD_SDK/bin/prospero-clang"
 [ -f "$LOADER" ] || { echo "MISSING minified loader: $LOADER (node tools/build_loader.js)"; exit 1; }
 mkdir -p "$SDK_ROOT/out"
 BUILD="$(mktemp -d)"
+REPO_ROOT="$(cd "$SDK_ROOT/.." && pwd)"
 cp "$HERE"/*.c "$HERE"/*.h "$HERE"/embed.S "$HERE"/store.html "$BUILD"/
-cp -r "$SDK_ROOT/../dev/sqlite" "$BUILD"/sqlite
+cp "$REPO_ROOT/activator/wh_db.c" "$REPO_ROOT/activator/wh_db.h" "$BUILD"/
+cp "$REPO_ROOT/third_party/sqlite/sqlite3.c" "$REPO_ROOT/third_party/sqlite/sqlite3.h" "$BUILD"/
 cp "$DELTAS"/deltas.S "$DELTAS"/deltas.h "$BUILD"/
 for d in "$DELTAS"/fw*.delta; do [ -f "$d" ] && cp "$d" "$BUILD"/; done
 cp "$LOADER" "$BUILD"/loader.min.js                                     # embed.S .incbin name
@@ -34,23 +36,23 @@ rc=0
 ( cd "$BUILD"
   "$CC" -Wall -g -o wh_bridge.elf main.c util.c remote.c hookpoint.c \
         prelude.c server.c install.c bridge.c game.c hubpatch.c hubauto.c \
-        wh_activator.c sqlite/sqlite3.c embed.S deltas.S -lSceUserService -lkernel_sys 2>&1 | tail -15
+        wh_db.c sqlite3.c embed.S deltas.S -lSceUserService -lkernel_sys 2>&1 | tail -15
   "$CC" -Wall -g -o wh_kill.elf wh_kill.c util.c remote.c 2>&1 | tail -15 )
 for e in wh_bridge.elf wh_kill.elf; do
   if [ -f "$BUILD/$e" ]; then cp "$BUILD/$e" "$SDK_ROOT/out/$e"; echo "OK -> out/$e ($(stat -c %s "$SDK_ROOT/out/$e") bytes)"
   else echo "BUILD FAILED: $e"; rc=1; fi
 done
 rm -rf "$BUILD"
-# Package each sample widget as out/<id>.zip (the release asset users drop on the console).
-if [ -d "$SDK_ROOT/sample-widgets" ]; then
-  for d in "$SDK_ROOT"/sample-widgets/*/; do
+# Package each widget as out/<id>.zip (the release asset users drop on the console).
+if [ -d "$SDK_ROOT/widgets" ]; then
+  for d in "$SDK_ROOT"/widgets/*/; do
     [ -d "$d" ] || continue
     id="$(basename "$d")"
     rm -f "$SDK_ROOT/out/$id.zip"
     if command -v zip >/dev/null 2>&1; then
-      ( cd "$SDK_ROOT/sample-widgets" && zip -qr "$SDK_ROOT/out/$id.zip" "$id" )
+      ( cd "$SDK_ROOT/widgets" && zip -qr "$SDK_ROOT/out/$id.zip" "$id" )
     else
-      ( cd "$SDK_ROOT/sample-widgets" && python3 - "$id" "$SDK_ROOT/out/$id.zip" <<'PY'
+      ( cd "$SDK_ROOT/widgets" && python3 - "$id" "$SDK_ROOT/out/$id.zip" <<'PY'
 import os, sys, zipfile
 name, out = sys.argv[1], sys.argv[2]
 with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
