@@ -1,4 +1,4 @@
-name: Build ELFs
+name: Build WelcomeHub.elf
 
 on:
   push:
@@ -31,9 +31,6 @@ jobs:
           make -C sdk DESTDIR="$SDK_DIR" install
           echo "PS5_PAYLOAD_SDK=$SDK_DIR" >> "$GITHUB_ENV"
 
-      - name: Build standalone headless WelcomeHubActivator ELF
-        run: make -C activator
-
       - name: Build minified widget loader
         run: |
           npm --prefix bridge/tools ci
@@ -57,20 +54,18 @@ jobs:
           .section .rodata
           EOF
 
-      - name: Build all-in-one WHBridge ELF
+      - name: Build WelcomeHub.elf
         run: bash bridge/framework/build.sh
 
       - name: Collect artifacts
         run: |
           mkdir -p dist/widgets
-          cp activator/WelcomeHubActivator-*.elf dist/
-          cp bridge/out/wh_bridge.elf dist/wh_bridge.elf
-          cp bridge/out/wh_kill.elf dist/wh_kill.elf
+          cp bridge/out/WelcomeHub.elf dist/WelcomeHub.elf
           cp bridge/out/*.zip dist/widgets/
-          (cd dist && sha256sum *.elf > SHA256SUMS.txt)
+          (cd dist && sha256sum WelcomeHub.elf > SHA256SUMS.txt)
 
-      - name: Upload ELF artifacts
+      - name: Upload WelcomeHub artifact
         uses: actions/upload-artifact@v7
         with:
-          name: WelcomeHub-ELFs
+          name: WelcomeHub
           path: dist/

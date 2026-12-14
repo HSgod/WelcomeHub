@@ -1,71 +1,59 @@
-# WelcomeHubActivator (Headless + All-in-One WHBridge)
+# WelcomeHub (All-in-One)
 
-A PS5 ELF payload suite for firmware **10.00–13.60** that activates the native **Welcome Hub** (`NPXS40063`), locks its visibility permanently in `app.db` using SQLite triggers, and bundles **[ps5-wh-widgets](https://github.com/geodox/ps5-wh-widgets)** (`wh_bridge.elf`) + custom widgets into a single clean repository.
-
----
-
-## Payloads Included
-
-| File | What it does | Autostart needed? |
-| --- | --- | --- |
-| **`wh_bridge.elf`** *(All-in-One)* | Activates Welcome Hub + installs SQLite auto-lock triggers + automatically reloads `SceShellUI` if `visible` was `0` + loads custom Welcome Hub widgets & asset server. | **Yes** (replaces both `WelcomeHubActivator` and `WelcomeHubBridge`) |
-| **`WelcomeHubActivator-v2.0.0.elf`** | Lightweight, headless activator (no browser UI, no HTTP server). Ensures `tbl_contentinfo`, sets `visible = 1`, installs SQLite auto-lock triggers, and exits silently if already active. | **No** (run once; optional as a safeguard) |
-| **`wh_kill.elf`** | Utility payload to cleanly respawn `SceShellUI` while keeping the jailbreak active. | No |
+One single PS5 payload (**`WelcomeHub.elf`**) that:
+* **Unlocks the PS5 Welcome Hub** automatically (no browser popups, no manual clicking),
+* **Stops it from disappearing** after restarts,
+* **Adds custom widgets** (like Console Stats, Playtime Tracker, Quick Connect, Weather, and more).
 
 ---
 
-## Repository Structure
+## Before You Start
+
+You need:
+1. A jailbroken PS5 on firmware **10.00 – 13.60** *(older firmwares below 10.00 do not have the Welcome Hub)*.
+2. **Fake account activation & fake sign-in** done on your profile (for example with [ProsperoManager](https://github.com/notmaj0r/ProsperoMgr/releases/)).
+
+---
+
+## How to Use
+
+1. **Download `WelcomeHub.elf`** from the latest build in the **Actions** tab (click the latest green run → download **`WelcomeHub`**).
+2. **Add `WelcomeHub.elf` to your jailbreak autostart** (or send it with your Payload Sender).
+3. **Wait a few seconds:**
+   * If your Welcome Hub was turned off, the PS5 menu will refresh once automatically and the Welcome Hub will appear — **no need to sign out or click anything**.
+   * On every next restart, the Welcome Hub stays enabled and your custom widgets load automatically.
+
+---
+
+## How to Add Custom Widgets
+
+While `WelcomeHub.elf` is running on your PS5, open this address on your phone or PC (connected to the same Wi-Fi/network):
 
 ```text
-├── activator/            # Rewritten headless activator & shared wh_db.c core
-├── bridge/
-│   ├── framework/        # WHBridge C runtime, loader.js, Widget Store & build.sh
-│   ├── tools/            # Loader minifier & fidmaps
-│   └── widgets/          # Built-in & custom widgets (incl. playtime-tracker, quick-connect)
-├── third_party/sqlite/   # Shared SQLite amalgamation
-└── sdk/                  # ps5-payload-dev/sdk submodule
+http://<YOUR-PS5-IP>:8098/__store
 ```
 
----
-
-## How It Works
-
-1. **Database Backup:** Automatically backs up `/system_data/priv/mms/app.db` to `/system_data/priv/mms/app.bckdb` once (never overwrites an existing backup).
-2. **Activation & Normalization:** Ensures the `NPXS40063` entry exists in `tbl_contentinfo` and sets `visible = 1` across all `tbl_iconinfo_*` tables.
-3. **SQLite Auto-Lock Triggers:** Installs `AFTER UPDATE` and `AFTER INSERT` SQLite triggers (`trg_wh_keep_visible_upd_*` and `trg_wh_keep_visible_ins_*`) directly inside `app.db`. Whenever the PS5 OS attempts to hide the Welcome Hub (e.g. after DNS / NanoDNS checks — even before jailbreak loads), SQLite immediately restores `visible = 1`.
-4. **Automatic `SceShellUI` Reload (`wh_bridge.elf`):** If `visible` was `0` when `wh_bridge.elf` started, it automatically respawns `SceShellUI`, waits for the new PID, and attaches the widget hook immediately. On subsequent boots (`visible` already `1`), `SceShellUI` is left untouched.
-5. **On-Console Widget Patching:** `wh_bridge.elf` uses `hubauto.c` to patch your console's Welcome Hub build on first open and caches the delta in `/data/wh-widgets/hubs/`.
+From there you can install widgets with one click, or upload any `.zip` file from the `widgets/` folder included in the download:
+* **Console Stats** — temperatures, fan speed, storage & uptime
+* **Playtime Tracker** — tracks how long you play each game offline
+* **Quick Connect** — shows your PS5 IP & ports (Payload, FTP, WH Store, BFPilot)
+* **Network Info**, **Payload Monitor**, **Payload Launcher**, **Weather**, **Home Assistant**
 
 ---
 
-## Requirements
+## Troubleshooting
 
-* PS5 running firmware **10.00–13.60** (Welcome Hub does not exist below 10.00).
-* Fake account activation & fake sign-in completed beforehand (e.g. via [ProsperoManager](https://github.com/notmaj0r/ProsperoMgr/releases/)).
-* If the Welcome Hub fails to load, your console may need a **System Feature Update** (not a regular System Software Update).
-
----
-
-## Building
-
-Pre-built ELFs and packaged widget `.zip` files are automatically compiled on every push via **GitHub Actions** (`.github/workflows/build.yml`) and uploaded as the **`WelcomeHub-ELFs`** artifact.
-
-To build locally on Linux / WSL2 with [PS5 Payload SDK](https://github.com/ps5-payload-dev/sdk):
-
-```sh
-# Standalone headless activator
-make -C activator
-
-# All-in-one WHBridge + Activator + widget zips
-npm --prefix bridge/tools ci
-node bridge/tools/build_loader.js
-bash bridge/framework/build.sh
-```
+* **Welcome Hub says "Can't load - Something went wrong":**
+  Make sure you completed fake account activation & fake sign-in. If it still fails, your PS5 may need a **System Feature Update** *(turn off automatic System Software Updates first so your firmware does not update!)*.
+* **First time opening Welcome Hub with widgets:**
+  The very first time you open the Welcome Hub, you may see a short notification saying it is patching your hub build on the console. This only happens once and is saved for future restarts.
+* **Want to undo everything?**
+  A clean backup of your original system database is automatically saved on your PS5 at `/system_data/priv/mms/app.bckdb`.
 
 ---
 
 ## Credits
 
-* **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original `WelcomeHubActivator` payload and `app.db` / `tbl_contentinfo` fix.
-* **[geodox](https://github.com/geodox/ps5-wh-widgets)** — `ps5-wh-widgets` (`wh_bridge.elf`, on-console `hubauto` patcher, widget loader, and `wh_kill.elf`).
-* **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK (`prospero-clang` toolchain).
+* **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original Welcome Hub activation method.
+* **[geodox](https://github.com/geodox/ps5-wh-widgets)** — custom Welcome Hub widgets framework & Widget Store.
+* **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK.

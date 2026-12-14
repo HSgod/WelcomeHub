@@ -34,14 +34,16 @@ cp "$LOADER" "$BUILD"/loader.min.js                                     # embed.
 for d in "$BUILD"/fw*.delta; do [ -f "$d" ] && echo "embedded $(basename "$d") = $(stat -c %s "$d") bytes"; done
 rc=0
 ( cd "$BUILD"
-  "$CC" -Wall -g -o wh_bridge.elf main.c util.c remote.c hookpoint.c \
+  "$CC" -Wall -g -o WelcomeHub.elf main.c util.c remote.c hookpoint.c \
         prelude.c server.c install.c bridge.c game.c hubpatch.c hubauto.c \
-        wh_db.c sqlite3.c embed.S deltas.S -lSceUserService -lkernel_sys 2>&1 | tail -15
-  "$CC" -Wall -g -o wh_kill.elf wh_kill.c util.c remote.c 2>&1 | tail -15 )
-for e in wh_bridge.elf wh_kill.elf; do
-  if [ -f "$BUILD/$e" ]; then cp "$BUILD/$e" "$SDK_ROOT/out/$e"; echo "OK -> out/$e ($(stat -c %s "$SDK_ROOT/out/$e") bytes)"
-  else echo "BUILD FAILED: $e"; rc=1; fi
-done
+        wh_db.c sqlite3.c embed.S deltas.S -lSceUserService -lkernel_sys 2>&1 | tail -15 )
+if [ -f "$BUILD/WelcomeHub.elf" ]; then
+  cp "$BUILD/WelcomeHub.elf" "$SDK_ROOT/out/WelcomeHub.elf"
+  echo "OK -> out/WelcomeHub.elf ($(stat -c %s "$SDK_ROOT/out/WelcomeHub.elf") bytes)"
+else
+  echo "BUILD FAILED: WelcomeHub.elf"
+  rc=1
+fi
 rm -rf "$BUILD"
 # Package each widget as out/<id>.zip (the release asset users drop on the console).
 if [ -d "$SDK_ROOT/widgets" ]; then
