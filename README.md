@@ -3,6 +3,9 @@
 </p>
 
 <p align="center">
+  <a href="https://github.com/HSgod/WelcomeHubActivator/releases/latest">
+    <img src="https://img.shields.io/github/v/release/HSgod/WelcomeHubActivator?color=0070D1&label=Release" alt="Latest Release" />
+  </a>
   <a href="https://github.com/HSgod/WelcomeHubActivator/actions/workflows/build.yml">
     <img src="https://github.com/HSgod/WelcomeHubActivator/actions/workflows/build.yml/badge.svg" alt="Build Status" />
   </a>
@@ -32,7 +35,7 @@
 
 > **Requirements:** Jailbroken PS5 on firmware **10.00 – 13.60** *(firmwares below 10.00 do not include the Welcome Hub)*.
 
-1. **Download `WelcomeHub.elf`** from the latest green run in the **[Actions](https://github.com/HSgod/WelcomeHubActivator/actions)** tab → artifact **`WelcomeHub`**.
+1. **Download `WelcomeHub.elf`** from **[Releases](https://github.com/HSgod/WelcomeHubActivator/releases/latest)** *(or grab the latest dev build from [Actions](https://github.com/HSgod/WelcomeHubActivator/actions))*.
 2. **Send `WelcomeHub.elf` to your PS5** (or add it to your jailbreak autostart).
    - If the Welcome Hub was hidden, the PS5 menu refreshes once automatically and it appears right away.
 3. **Open the Widget Store** from any phone or PC on the same Wi-Fi/LAN:
