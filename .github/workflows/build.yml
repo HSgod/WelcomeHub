@@ -61,15 +61,12 @@ jobs:
       - name: Build WelcomeHub.elf and package widgets
         run: bash bridge/framework/build.sh
 
-      - name: Collect artifacts & generate SHA-256
+      - name: Collect artifacts
         run: |
-          mkdir -p dist/widgets
+          mkdir -p dist
           cp bridge/out/WelcomeHub.elf dist/WelcomeHub.elf
-          cp bridge/out/*.zip dist/widgets/
-          (cd dist && zip -qr WelcomeHub-widgets-pack.zip widgets/)
-          (cd dist && sha256sum WelcomeHub.elf WelcomeHub-widgets-pack.zip widgets/*.zip > SHA256SUMS.txt)
 
-      - name: Verify artifacts, ELF, ZIPs, catalog & SHA-256
+      - name: Verify ELF and widgets catalog
         run: |
           set -euo pipefail
           echo "==> Checking ELF header"
@@ -82,9 +79,6 @@ jobs:
           strings dist/WelcomeHub.elf | grep -q "WHHUBD01"
           strings dist/WelcomeHub.elf | grep -q "WelcomeHub Store"
 
-          echo "==> Checking SHA-256 checksums"
-          (cd dist && sha256sum -c SHA256SUMS.txt)
-
           echo "==> Validating widgets.json catalog and widget archives"
           python3 - <<'PY'
           import json, os, zipfile
@@ -94,18 +88,18 @@ jobs:
           assert isinstance(cat.get("widgets"), list) and cat["widgets"], "widgets.json is empty"
           for w in cat["widgets"]:
               wid = w["id"]
-              zpath = os.path.join("dist", "widgets", f"{wid}.zip")
+              zpath = os.path.join("bridge", "out", f"{wid}.zip")
               assert os.path.isfile(zpath), f"missing packaged zip for catalog widget {wid}"
               with zipfile.ZipFile(zpath, "r") as z:
                   assert z.testzip() is None, f"corrupt zip {zpath}"
-          print(f"Verified {len(cat['widgets'])} catalog widgets and all archives.")
+          print(f"Verified {len(cat['widgets'])} catalog widgets.")
           PY
 
       - name: Upload WelcomeHub artifact
         uses: actions/upload-artifact@v7
         with:
           name: WelcomeHub
-          path: dist/
+          path: dist/WelcomeHub.elf
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
@@ -122,16 +116,13 @@ jobs:
           fi
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release edit "$TAG" --title "WelcomeHub $TAG" --notes-file "$NOTES_FILE"
-            gh release upload "$TAG" --clobber \
-              dist/WelcomeHub.elf \
-              dist/WelcomeHub-widgets-pack.zip \
-              dist/SHA256SUMS.txt
+            gh release delete-asset "$TAG" WelcomeHub-widgets-pack.zip -y >/dev/null 2>&1 || true
+            gh release delete-asset "$TAG" SHA256SUMS.txt -y >/dev/null 2>&1 || true
+            gh release upload "$TAG" --clobber dist/WelcomeHub.elf
           else
             gh release create "$TAG" \
               --title "WelcomeHub $TAG" \
               --notes-file "$NOTES_FILE" \
-              dist/WelcomeHub.elf \
-              dist/WelcomeHub-widgets-pack.zip \
-              dist/SHA256SUMS.txt
+              dist/WelcomeHub.elf
           fi
           rm -f "$NOTES_FILE"

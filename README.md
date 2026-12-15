@@ -48,7 +48,7 @@
 
 ## Widgets
 
-Install any widget with one click from the built-in Widget Store, or drag-and-drop a `.zip` from the `widgets/` folder.
+Install any widget with one click from the built-in Widget Store (`http://<YOUR-PS5-IP>:8098`), or drag-and-drop any custom widget `.zip` file.
 
 ### Community Widgets (`HSgod`)
 
