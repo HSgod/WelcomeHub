@@ -4211,6 +4211,9 @@
         origClear = st.clear;
       var DEF_PH = '/system/vsh_asset/welcome-hub-animated-background-0-placeholder.jpg';
       var diskSynced = 0;
+      var memLoaded = 0;
+      var memRec = null;
+      var lastSavedJson = '';
       var isOurs = function (u) {
         return typeof u === 'string' && u.indexOf('http://127.0.0.1:8098/__bg/') === 0;
       };
@@ -4234,12 +4237,21 @@
       var writeBackup = function (rec) {
         try {
           if (rec && (rec.uri || rec.videoUri)) {
+            var json = root.JSON.stringify(rec);
+            memRec = rec;
+            memLoaded = 1;
+            if (json === lastSavedJson) return;
+            lastSavedJson = json;
             if (storage && typeof storage.setItem === 'function') {
-              root.Promise.resolve(storage.setItem(WH_BG_KEY, root.JSON.stringify(rec))).catch(function () {});
+              root.Promise.resolve(storage.setItem(WH_BG_KEY, json)).catch(function () {});
             }
             writeDisk(rec);
             diskSynced = 1;
           } else {
+            memRec = { cleared: 1 };
+            memLoaded = 1;
+            if (lastSavedJson === '{"cleared":1}') return;
+            lastSavedJson = '{"cleared":1}';
             if (storage && typeof storage.removeItem === 'function') {
               root.Promise.resolve(storage.removeItem(WH_BG_KEY)).catch(function () {});
             }
@@ -4277,7 +4289,7 @@
           };
           var t = root.setTimeout(function () {
             finish(null);
-          }, 2500);
+          }, 2000);
           root
             .fetch(WH_BG_GET_URL)
             .then(function (r) {
@@ -4291,6 +4303,13 @@
       var wrappedFetch = function () {
         var self = this,
           args = arguments;
+        // Fast path: once loaded in this session, return cached selection immediately
+        // so opening / scrolling Change Background causes zero IPC, HTTP, or log overhead.
+        if (memLoaded) {
+          var cachedRes = buildResult(memRec);
+          if (cachedRes) return root.Promise.resolve(cachedRes);
+          return root.Promise.resolve(origFetch.apply(self, args));
+        }
         var storageP =
           storage && typeof storage.getItem === 'function'
             ? root.Promise.resolve(storage.getItem(WH_BG_KEY)).catch(function () {
@@ -4304,6 +4323,9 @@
                 var d = root.JSON.parse(raw);
                 var res = buildResult(d);
                 if (res) {
+                  memRec = d;
+                  memLoaded = 1;
+                  lastSavedJson = root.JSON.stringify(d);
                   if (!diskSynced) {
                     writeDisk(d);
                     diskSynced = 1;
@@ -4316,15 +4338,20 @@
             return readDiskBackup().then(function (disk) {
               var dres = buildResult(disk);
               if (dres) {
+                memRec = disk;
+                memLoaded = 1;
+                lastSavedJson = root.JSON.stringify(disk);
                 diskSynced = 1;
                 if (storage && typeof storage.setItem === 'function') {
                   try {
-                    root.Promise.resolve(storage.setItem(WH_BG_KEY, root.JSON.stringify(disk))).catch(function () {});
+                    root.Promise.resolve(storage.setItem(WH_BG_KEY, lastSavedJson)).catch(function () {});
                   } catch (e) {}
                 }
                 logLine('backgrounds: restored disk-backed background ' + (disk.videoUri || disk.uri));
                 return dres;
               }
+              memLoaded = 1;
+              memRec = disk && disk.cleared ? { cleared: 1 } : null;
               return root.Promise.resolve(origFetch.apply(self, args)).then(function (orig) {
                 // Snapshot any stock background already active (unless explicitly cleared)
                 // so future reboots preserve it too.
@@ -4395,12 +4422,19 @@
   // From PlayStation and From Games on offline consoles.
   wh.__isRemoteBg = function (item) {
     if (!item || typeof item !== 'object') return false;
-    var u =
-      (item.video && item.video.src) ||
-      (item.thumbnail && item.thumbnail.uri) ||
-      (item.image && item.image.uri) ||
-      '';
-    return typeof u === 'string' && u.indexOf('https://') === 0;
+    var uris = [
+      item.video && item.video.src,
+      item.thumbnail && item.thumbnail.uri,
+      item.image && item.image.uri,
+      item.uri,
+    ];
+    for (var i = 0; i < uris.length; i++) {
+      var u = uris[i];
+      if (typeof u !== 'string' || !u) continue;
+      if (u.indexOf('https://') === 0) return true;
+      if (u.indexOf('http://') === 0 && u.indexOf('http://127.0.0.1:8098/') !== 0) return true;
+    }
+    return false;
   };
   wh.__filterLocalBgs = function (list, label) {
     if (!root.Array.isArray(list)) return [];
@@ -4422,19 +4456,33 @@
         var bgMod = hubRequire(mods.psBackgrounds);
         if (bgMod && typeof bgMod['default'] === 'function' && !bgMod['default'].__wh) {
           var orig = bgMod['default'];
+          var bgListCache = null,
+            bgListAt = 0;
+          var fetchCustomList = function () {
+            var now = root.Date.now();
+            if (bgListCache && now - bgListAt < 5000) return root.Promise.resolve(bgListCache);
+            if (typeof root.fetch !== 'function') return root.Promise.resolve([]);
+            return new root.Promise(function (resolve) {
+              var done = false;
+              var finish = function (arr) {
+                if (done) return;
+                done = true;
+                try { root.clearTimeout(t); } catch (e) {}
+                var list = root.Array.isArray(arr) ? arr : [];
+                bgListCache = list;
+                bgListAt = root.Date.now();
+                resolve(list);
+              };
+              var t = root.setTimeout(function () { finish([]); }, 2000);
+              root
+                .fetch('http://127.0.0.1:8098/__backgrounds')
+                .then(function (r) { return r && r.ok ? r.json() : []; })
+                .then(finish, function () { finish([]); });
+            });
+          };
           var wrapped = function () {
             var stockP = root.Promise.resolve(orig.apply(this, arguments));
-            var customP =
-              typeof root.fetch === 'function'
-                ? root
-                    .fetch('http://127.0.0.1:8098/__backgrounds')
-                    .then(function (r) {
-                      return r && r.ok ? r.json() : [];
-                    })
-                    .catch(function () {
-                      return [];
-                    })
-                : root.Promise.resolve([]);
+            var customP = fetchCustomList();
             return root.Promise.all([customP, stockP]).then(function (pair) {
               var custom = root.Array.isArray(pair[0]) ? pair[0] : [];
               var stock = wh.__filterLocalBgs(pair[1], 'PlayStation');

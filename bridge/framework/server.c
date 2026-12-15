@@ -32,6 +32,7 @@
 #include <sys/param.h>
 #include <sys/mount.h>
 #include <netinet/in.h>
+#include <netinet/tcp.h>
 #include <arpa/inet.h>
 #include <poll.h>
 #include <ps5/kernel.h>
@@ -506,8 +507,15 @@ static void wh_backgrounds_list(int c){
     "HTTP/1.0 200 OK\r\nContent-Type: application/json\r\nContent-Length: %zu\r\nConnection: close\r\n\r\n", blen);
   wh_send_all(c, h, (size_t)hn); wh_send_all(c, body, blen);
 }
-/* GET /__bg/<file> -> serve custom background image or .mp4 (with HTTP Range) from WH_BG_DIR. */
-static void wh_bg_asset(int c, char* name, const char* range_hdr){
+/* GET /__bg/<file> or HEAD /__bg/<file> -> serve custom background image or .mp4
+ * (with HTTP Range) from WH_BG_DIR. Runs on a detached worker thread for GET
+ * so concurrent PS5 AVPlayer range probes (bytes=0-, moov at EOF, thumbnails)
+ * never deadlock or stall the main asset server loop. */
+#define WH_MAX_STREAM_WORKERS 12
+static pthread_mutex_t g_stream_mu = PTHREAD_MUTEX_INITIALIZER;
+static int g_stream_workers = 0;
+
+static void wh_bg_asset_sync(int c, char* name, const char* range_hdr, int head_only){
   char* q = strchr(name, '?'); if (q) *q = 0;
   size_t fl = strlen(name);
   if (!wh_name_ok(name, fl) || strchr(name, '/')) { wh_reply(c, "404 Not Found"); return; }
@@ -562,22 +570,86 @@ static void wh_bg_asset(int c, char* name, const char* range_hdr){
     hn = snprintf(h, sizeof h,
       "HTTP/1.1 206 Partial Content\r\nContent-Type: %s\r\nAccept-Ranges: bytes\r\nContent-Range: bytes %ld-%ld/%ld\r\nContent-Length: %ld\r\nConnection: close\r\n\r\n",
       type, start, end, total, clen);
-    lseek(fd, start, SEEK_SET);
+    if (!head_only) lseek(fd, start, SEEK_SET);
   } else {
     hn = snprintf(h, sizeof h,
       "HTTP/1.1 200 OK\r\nContent-Type: %s\r\nAccept-Ranges: bytes\r\nContent-Length: %ld\r\nCache-Control: max-age=60\r\nConnection: close\r\n\r\n",
       type, total);
   }
-  if (is_mp4) wh_flog("assets", "bg %s %s %ld-%ld/%ld", partial ? "206" : "200", name, start, end, total);
-  if (wh_send_all(c, h, (size_t)hn) < 0) { close(fd); return; }
-  char buf[16384]; long rem = clen;
+  if (wh_send_all(c, h, (size_t)hn) < 0 || head_only) { close(fd); return; }
+  if (is_mp4) {
+    struct timeval stv = { 30, 0 };
+    int nodelay = 1;
+    setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &stv, sizeof stv);
+    setsockopt(c, IPPROTO_TCP, TCP_NODELAY, &nodelay, sizeof nodelay);
+  }
+  size_t bsz = 65536;
+  char* hbuf = (char*)malloc(bsz);
+  char sbuf[16384];
+  char* buf = hbuf ? hbuf : sbuf;
+  if (!hbuf) bsz = sizeof sbuf;
+  long rem = clen;
   while (rem > 0) {
-    ssize_t r = read(fd, buf, rem > (long)sizeof buf ? sizeof buf : (size_t)rem);
+    ssize_t r = read(fd, buf, rem > (long)bsz ? bsz : (size_t)rem);
     if (r <= 0) break;
     if (wh_send_all(c, buf, (size_t)r) < 0) break;
     rem -= (long)r;
   }
+  free(hbuf);
   close(fd);
+}
+
+typedef struct {
+  int sock;
+  int kind;         /* 0 = bg asset, 1 = image file */
+  char path[384];
+  char range[64];
+  const char* mime;
+  long max_bytes;
+  int max_age;
+} wh_stream_job_t;
+
+static void wh_send_image_file(int c, const char* fp, const char* mime, long max_bytes, int max_age);
+
+static void* wh_stream_worker(void* arg){
+  wh_stream_job_t* job = (wh_stream_job_t*)arg;
+  if (job->kind == 0) {
+    wh_bg_asset_sync(job->sock, job->path, job->range[0] ? job->range : 0, 0);
+  } else {
+    wh_send_image_file(job->sock, job->path, job->mime, job->max_bytes, job->max_age);
+  }
+  close(job->sock);
+  free(job);
+  pthread_mutex_lock(&g_stream_mu);
+  if (g_stream_workers > 0) g_stream_workers--;
+  pthread_mutex_unlock(&g_stream_mu);
+  return 0;
+}
+
+/* Returns 1 if socket ownership transferred to worker thread, 0 to handle inline. */
+static int wh_spawn_stream(wh_stream_job_t* job){
+  pthread_mutex_lock(&g_stream_mu);
+  if (g_stream_workers >= WH_MAX_STREAM_WORKERS) {
+    pthread_mutex_unlock(&g_stream_mu);
+    return 0;
+  }
+  g_stream_workers++;
+  pthread_mutex_unlock(&g_stream_mu);
+
+  pthread_attr_t attr;
+  pthread_attr_init(&attr);
+  pthread_attr_setdetachstate(&attr, PTHREAD_CREATE_DETACHED);
+  pthread_attr_setstacksize(&attr, 128 * 1024);
+  pthread_t th;
+  int rc = pthread_create(&th, &attr, wh_stream_worker, job);
+  pthread_attr_destroy(&attr);
+  if (rc != 0) {
+    pthread_mutex_lock(&g_stream_mu);
+    if (g_stream_workers > 0) g_stream_workers--;
+    pthread_mutex_unlock(&g_stream_mu);
+    return 0;
+  }
+  return 1;
 }
 /* ---- Built-in Widget Store (/__store, LAN + loopback) -------------------- */
 #define WH_STORE_SOURCES WH_WIDGETS_DIR "/.store.json"
@@ -771,7 +843,8 @@ static void wh_send_image_file(int c, const char* fp, const char* mime, long max
   }
   close(fd);
 }
-static void wh_asset_conn(int c, int is_local){
+/* Returns 1 if socket c was handed off to a background worker thread (do not close). */
+static int wh_asset_conn(int c, int is_local){
   char req[2048]; size_t got = 0; char* hdr_end = 0;
   while (got < sizeof req - 1){
     ssize_t r = read(c, req + got, sizeof req - 1 - got);
@@ -781,9 +854,9 @@ static void wh_asset_conn(int c, int is_local){
     if (hdr_end) break;
   }
   req[got] = 0;
-  if (!hdr_end) { wh_reply(c, "400 Bad Request"); return; }
+  if (!hdr_end) { wh_reply(c, "400 Bad Request"); return 0; }
   char* eol = strstr(req, "\r\n");
-  if (!eol) { wh_reply(c, "400 Bad Request"); return; }
+  if (!eol) { wh_reply(c, "400 Bad Request"); return 0; }
   char range[64] = ""; long clen_hdr = 0;
   for (char* p = eol + 2; p && p < hdr_end; ) {
     char* nl = strstr(p, "\r\n");
@@ -800,12 +873,12 @@ static void wh_asset_conn(int c, int is_local){
   *eol = 0;
   if (!strncmp(req, "POST /__store/", 14)) {
     g_store_active = time(0);
-    if (clen_hdr < 0 || clen_hdr > WH_ASSET_MAX) { wh_reply(c, "413 Payload Too Large"); return; }
+    if (clen_hdr < 0 || clen_hdr > WH_ASSET_MAX) { wh_reply(c, "413 Payload Too Large"); return 0; }
     char* path = req + 6;                    /* after "POST /" */
     char* sp = strchr(path, ' '); if (sp) *sp = 0;
     size_t need = (size_t)clen_hdr;
     char* body = (char*)malloc(need + 1);
-    if (!body) { wh_reply(c, "500 Internal Server Error"); return; }
+    if (!body) { wh_reply(c, "500 Internal Server Error"); return 0; }
     size_t hdr_len = (size_t)((hdr_end + 4) - req);
     size_t have = got > hdr_len ? got - hdr_len : 0;
     if (have > need) have = need;
@@ -816,7 +889,7 @@ static void wh_asset_conn(int c, int is_local){
       have += (size_t)r;
     }
     body[have] = 0;
-    if (have != need) { free(body); wh_reply(c, "400 Bad Request"); return; }
+    if (have != need) { free(body); wh_reply(c, "400 Bad Request"); return 0; }
     if (!strncmp(path, "__store/file?", 13)) wh_store_file(c, path + 13, body, have);
     else if (!strncmp(path, "__store/uninstall?", 18)) wh_store_uninstall(c, path + 18);
     else if (!strcmp(path, "__store/sources")) wh_store_sources(c, body, have);
@@ -834,40 +907,47 @@ static void wh_asset_conn(int c, int is_local){
     }
     else wh_reply(c, "404 Not Found");
     free(body);
-    return;
+    return 0;
   }
-  if (strncmp(req, "GET /", 5)) { wh_reply(c, "405 Method Not Allowed"); return; }
-  char* path = req + 5;                      /* after "GET /" */
+  int is_head = !strncmp(req, "HEAD /", 6);
+  if (!is_head && strncmp(req, "GET /", 5)) { wh_reply(c, "405 Method Not Allowed"); return 0; }
+  char* path = req + (is_head ? 6 : 5);      /* after "HEAD /" or "GET /" */
   char* sp = strchr(path, ' '); if (sp) *sp = 0;
-  if (!path[0] || !strcmp(path, "__store") || !strcmp(path, "__store/")) { g_store_active = time(0); wh_store_page(c); return; }
-  if (!strcmp(path, "__store/state") || !strncmp(path, "__store/state?", 14)) { g_store_active = time(0); wh_store_state(c); return; }
+  if (is_head) {
+    if (!is_local) { wh_reply(c, "403 Forbidden"); return 0; }
+    if (!strncmp(path, "__bg/", 5)) { wh_bg_asset_sync(c, path + 5, range[0] ? range : 0, 1); return 0; }
+    wh_reply(c, "405 Method Not Allowed");
+    return 0;
+  }
+  if (!path[0] || !strcmp(path, "__store") || !strcmp(path, "__store/")) { g_store_active = time(0); wh_store_page(c); return 0; }
+  if (!strcmp(path, "__store/state") || !strncmp(path, "__store/state?", 14)) { g_store_active = time(0); wh_store_state(c); return 0; }
   if (!strcmp(path, "__store/account") || !strncmp(path, "__store/account?", 16)) {
     char j[384];
     g_store_active = time(0);
     wh_signin_status_json(j, sizeof j);
     wh_reply_json(c, 200, j);
-    return;
+    return 0;
   }
-  if (!strcmp(path, "__reload") || !strncmp(path, "__reload?", 9)) { wh_reload_action(c); return; }
-  if (!strcmp(path, "wh.log")) { wh_log_download(c); return; }
-  if (!is_local) { wh_reply(c, "403 Forbidden"); return; }
-  if (!strncmp(path, "__log?", 6)) { wh_log_endpoint(c, path + 6); return; }
-  if (!strncmp(path, "__wget?", 7)) { wh_settings_get(c, path + 7); return; }
-  if (!strncmp(path, "__wset?", 7)) { wh_settings_set(c, path + 7); return; }
-  if (!strncmp(path, "__launch?", 9)) { wh_launch_action(c, path + 9); return; }
-  if (!strncmp(path, "__notify?", 9)) { wh_notify_action(c, path + 9); return; }
-  if (!strcmp(path, "__stats") || !strncmp(path, "__stats?", 8)) { wh_stats_action(c); return; }
-  if (!strcmp(path, "__game") || !strncmp(path, "__game?", 7)) { char j[460]; wh_game_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
+  if (!strcmp(path, "__reload") || !strncmp(path, "__reload?", 9)) { wh_reload_action(c); return 0; }
+  if (!strcmp(path, "wh.log")) { wh_log_download(c); return 0; }
+  if (!is_local) { wh_reply(c, "403 Forbidden"); return 0; }
+  if (!strncmp(path, "__log?", 6)) { wh_log_endpoint(c, path + 6); return 0; }
+  if (!strncmp(path, "__wget?", 7)) { wh_settings_get(c, path + 7); return 0; }
+  if (!strncmp(path, "__wset?", 7)) { wh_settings_set(c, path + 7); return 0; }
+  if (!strncmp(path, "__launch?", 9)) { wh_launch_action(c, path + 9); return 0; }
+  if (!strncmp(path, "__notify?", 9)) { wh_notify_action(c, path + 9); return 0; }
+  if (!strcmp(path, "__stats") || !strncmp(path, "__stats?", 8)) { wh_stats_action(c); return 0; }
+  if (!strcmp(path, "__game") || !strncmp(path, "__game?", 7)) { char j[460]; wh_game_json(j, sizeof j); wh_reply_json(c, 200, j); return 0; }
   if (!strcmp(path, "__playtime") || !strncmp(path, "__playtime?", 11)) {
     if (strstr(path, "refresh=1")) wh_playtime_invalidate();
     char* j = (char*)malloc(6144);
-    if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
-    wh_playtime_json(j, 6144); wh_reply_json(c, 200, j); free(j); return;
+    if (!j) { wh_reply(c, "500 Internal Server Error"); return 0; }
+    wh_playtime_json(j, 6144); wh_reply_json(c, 200, j); free(j); return 0;
   }
   if (!strcmp(path, "__games") || !strncmp(path, "__games?", 8)) {
     char* j = (char*)malloc(12288);
-    if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
-    wh_games_json(j, 12288); wh_reply_json(c, 200, j); free(j); return;
+    if (!j) { wh_reply(c, "500 Internal Server Error"); return 0; }
+    wh_games_json(j, 12288); wh_reply_json(c, 200, j); free(j); return 0;
   }
   if (!strncmp(path, "__appicon/", 10)) {
     char tid[16] = "", fp[256] = "";
@@ -877,12 +957,12 @@ static void wh_asset_conn(int c, int is_local){
     tid[k] = 0;
     if (wh_appicon_path(tid, fp, sizeof fp)) wh_send_image_file(c, fp, "image/png", 2 * 1024 * 1024, 300);
     else wh_reply(c, "404 Not Found");
-    return;
+    return 0;
   }
   if (!strcmp(path, "__captures") || !strncmp(path, "__captures?", 11)) {
     char* j = (char*)malloc(8192);
-    if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
-    wh_captures_json(j, 8192); wh_reply_json(c, 200, j); free(j); return;
+    if (!j) { wh_reply(c, "500 Internal Server Error"); return 0; }
+    wh_captures_json(j, 8192); wh_reply_json(c, 200, j); free(j); return 0;
   }
   if (!strncmp(path, "__capture/", 10)) {
     const char* s = path + 10;
@@ -891,38 +971,58 @@ static void wh_asset_conn(int c, int is_local){
     char fp[384] = ""; const char* mime = 0;
     if (endp != s && (*endp == 0 || *endp == '?') && idx >= 0 && idx < 64 &&
         wh_capture_lookup((int)idx, fp, sizeof fp, &mime)) {
+      wh_stream_job_t* job = (wh_stream_job_t*)calloc(1, sizeof *job);
+      if (job) {
+        job->sock = c; job->kind = 1; job->mime = mime;
+        job->max_bytes = 6 * 1024 * 1024; job->max_age = 60;
+        snprintf(job->path, sizeof job->path, "%s", fp);
+        if (wh_spawn_stream(job)) return 1;
+        free(job);
+      }
       wh_send_image_file(c, fp, mime, 6 * 1024 * 1024, 60);
     } else {
       wh_reply(c, "404 Not Found");
     }
-    return;
+    return 0;
   }
-  if (!strcmp(path, "__backgrounds") || !strncmp(path, "__backgrounds?", 14)) { wh_backgrounds_list(c); return; }
-  if (!strncmp(path, "__bg/", 5)) { wh_bg_asset(c, path + 5, range[0] ? range : 0); return; }
+  if (!strcmp(path, "__backgrounds") || !strncmp(path, "__backgrounds?", 14)) { wh_backgrounds_list(c); return 0; }
+  if (!strncmp(path, "__bg/", 5)) {
+    wh_stream_job_t* job = (wh_stream_job_t*)calloc(1, sizeof *job);
+    if (job) {
+      job->sock = c; job->kind = 0;
+      snprintf(job->path, sizeof job->path, "%s", path + 5);
+      snprintf(job->range, sizeof job->range, "%s", range);
+      if (wh_spawn_stream(job)) return 1;
+      free(job);
+    }
+    wh_bg_asset_sync(c, path + 5, range[0] ? range : 0, 0);
+    return 0;
+  }
   char shown[100]; snprintf(shown, sizeof shown, "%s", path);   /* for refused-request log lines */
   char* q = strchr(path, '?');  if (q) *q = 0;
   char* sl = strchr(path, '/');
-  if (!sl || strchr(sl + 1, '/')) { wh_flog("assets", "refused /%s: path is not /<widget>/<file>", shown); wh_reply(c, "404 Not Found"); return; }
+  if (!sl || strchr(sl + 1, '/')) { wh_flog("assets", "refused /%s: path is not /<widget>/<file>", shown); wh_reply(c, "404 Not Found"); return 0; }
   size_t dl = (size_t)(sl - path), fl = strlen(sl + 1);
-  if (!wh_name_ok(path, dl) || !wh_name_ok(sl + 1, fl)) { wh_flog("assets", "refused /%s: invalid characters in name", shown); wh_reply(c, "404 Not Found"); return; }
+  if (!wh_name_ok(path, dl) || !wh_name_ok(sl + 1, fl)) { wh_flog("assets", "refused /%s: invalid characters in name", shown); wh_reply(c, "404 Not Found"); return 0; }
   const char* type = wh_img_type(sl + 1);
-  if (!type) { wh_flog("assets", "refused /%s: not a .png/.jpg image", shown); wh_reply(c, "404 Not Found"); return; }
+  if (!type) { wh_flog("assets", "refused /%s: not a .png/.jpg image", shown); wh_reply(c, "404 Not Found"); return 0; }
   *sl = 0;
   char fp[256]; snprintf(fp, sizeof fp, "%s/%s/%s", WH_WIDGETS_DIR, path, sl + 1);
   int fd = open(fp, O_RDONLY | O_NOFOLLOW);
-  if (fd < 0) { wh_flog("assets", "refused /%s: file not found", shown); wh_reply(c, "404 Not Found"); return; }
+  if (fd < 0) { wh_flog("assets", "refused /%s: file not found", shown); wh_reply(c, "404 Not Found"); return 0; }
   struct stat st;
   if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > WH_ASSET_MAX) {
-    close(fd); wh_flog("assets", "refused /%s: not a regular file or over 1 MB", shown); wh_reply(c, "404 Not Found"); return;
+    close(fd); wh_flog("assets", "refused /%s: not a regular file or over 1 MB", shown); wh_reply(c, "404 Not Found"); return 0;
   }
   char h[200]; int n = snprintf(h, sizeof h,
     "HTTP/1.0 200 OK\r\nContent-Type: %s\r\nContent-Length: %ld\r\nCache-Control: max-age=60\r\nConnection: close\r\n\r\n",
     type, (long)st.st_size);
   klog_printf("[wc] assets: 200 /%s/%s %ldB\n", path, sl + 1, (long)st.st_size);
-  if (wh_send_all(c, h, (size_t)n) < 0) { close(fd); return; }
+  if (wh_send_all(c, h, (size_t)n) < 0) { close(fd); return 0; }
   char buf[8192]; ssize_t r;
   while ((r = read(fd, buf, sizeof buf)) > 0) { if (wh_send_all(c, buf, (size_t)r) < 0) break; }
   close(fd);
+  return 0;
 }
 unsigned wh_gen_read(void){
   char b[32] = {0}; int fd = open(WH_GEN_FILE, O_RDONLY | O_NOFOLLOW);
@@ -983,6 +1083,7 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
   uint64_t applied = wh_prelude_sig;         /* fingerprint live in SceShellUI */
   uint64_t candidate = wh_prelude_sig;
   uint64_t candidate_since = 0, next_sample = wh_now_ms() + WH_SAMPLE_MS;
+  uint64_t next_fp = next_sample;            /* widget folder fingerprint every 3 s */
   int attempts = 0;
   const char* pending_reload = 0;          /* why a hub reload is still owed (cooldown) */
   /* Crash-loop guard: a ShellUI restart soon after our install may be ours, and a
@@ -1031,7 +1132,11 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
           }
           next_sample = wh_now_ms() + WH_SAMPLE_MS;
         }
-        uint64_t sig = wh_widget_fingerprint();
+        uint64_t sig = 0;
+        if (t >= next_fp) {
+          next_fp = t + 3000u;
+          sig = wh_widget_fingerprint();
+        }
         if (sig && sig != applied) {
           if (sig != candidate) { candidate = sig; candidate_since = t; }   /* changed: restart the window */
           else if (t - candidate_since >= WH_STABLE_MS) {
@@ -1052,7 +1157,7 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
               applied = candidate = wh_prelude_sig; attempts = 0;
             } else wh_flog("assets", "in-place refresh failed rc=%d; will retry", rr);
           }
-        } else { candidate = applied; candidate_since = 0; }
+        } else if (sig) { candidate = applied; candidate_since = 0; }
       }
       pid_t np = find_pid("SceShellUI");
       if (np > 0 && np != shell) {             /* ShellUI respawned: our hook is gone with it */
@@ -1078,14 +1183,20 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
       }
     }
     if (pr <= 0) continue;
-    struct sockaddr_in peer; socklen_t plen = sizeof peer;
-    memset(&peer, 0, sizeof peer);
-    int c = accept(s, (struct sockaddr*)&peer, &plen);
-    if (c < 0) { if (errno == EINTR) continue; usleep(100000); continue; }
-    int is_local = (peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
-    setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
-    setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
-    wh_asset_conn(c, is_local);
-    close(c);
+    /* Drain up to 16 immediately-ready connections so background picker / tile bursts never stall. */
+    for (int burst = 0; burst < 16; burst++) {
+      if (burst > 0) {
+        struct pollfd bp = { s, POLLIN, 0 };
+        if (poll(&bp, 1, 0) <= 0) break;
+      }
+      struct sockaddr_in peer; socklen_t plen = sizeof peer;
+      memset(&peer, 0, sizeof peer);
+      int c = accept(s, (struct sockaddr*)&peer, &plen);
+      if (c < 0) { if (errno == EINTR) continue; break; }
+      int is_local = (peer.sin_addr.s_addr == htonl(INADDR_LOOPBACK));
+      setsockopt(c, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof tv);
+      setsockopt(c, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof tv);
+      if (!wh_asset_conn(c, is_local)) close(c);
+    }
   }
 }
