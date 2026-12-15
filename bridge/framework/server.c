@@ -44,8 +44,9 @@
 #include "prelude.h"
 #include "remote.h"
 #include "wh_signin.h"
-#include "wh_trophies.h"
 #include "wh_playtime.h"
+#include "wh_games.h"
+#include "wh_captures.h"
 #include "util.h"
 
 /* System services for app launch (see wh_launch_action). */
@@ -727,6 +728,23 @@ static void wh_store_sources(int c, const char* body, size_t blen){
   wh_flog("assets", "store: saved sources (%zuB)", blen);
   wh_reply_json(c, 200, "{\"ok\":true}");
 }
+static void wh_send_image_file(int c, const char* fp, const char* mime, long max_bytes, int max_age){
+  int fd = open(fp, O_RDONLY | O_NOFOLLOW);
+  if (fd < 0) { wh_reply(c, "404 Not Found"); return; }
+  struct stat st;
+  if (fstat(fd, &st) || !S_ISREG(st.st_mode) || st.st_size <= 0 || st.st_size > max_bytes) {
+    close(fd); wh_reply(c, "404 Not Found"); return;
+  }
+  char h[220];
+  int n = snprintf(h, sizeof h,
+    "HTTP/1.0 200 OK\r\nContent-Type: %s\r\nContent-Length: %ld\r\nCache-Control: max-age=%d\r\nConnection: close\r\n\r\n",
+    mime, (long)st.st_size, max_age);
+  if (wh_send_all(c, h, (size_t)n) == 0) {
+    char buf[16384]; ssize_t r;
+    while ((r = read(fd, buf, sizeof buf)) > 0) { if (wh_send_all(c, buf, (size_t)r) < 0) break; }
+  }
+  close(fd);
+}
 static void wh_asset_conn(int c, int is_local){
   char req[2048]; size_t got = 0; char* hdr_end = 0;
   while (got < sizeof req - 1){
@@ -813,9 +831,45 @@ static void wh_asset_conn(int c, int is_local){
   if (!strncmp(path, "__launch?", 9)) { wh_launch_action(c, path + 9); return; }
   if (!strncmp(path, "__notify?", 9)) { wh_notify_action(c, path + 9); return; }
   if (!strcmp(path, "__stats") || !strncmp(path, "__stats?", 8)) { wh_stats_action(c); return; }
-  if (!strcmp(path, "__game") || !strncmp(path, "__game?", 7)) { char j[400]; wh_game_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
-  if (!strcmp(path, "__trophies") || !strncmp(path, "__trophies?", 11)) { char j[4096]; wh_trophies_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
-  if (!strcmp(path, "__playtime") || !strncmp(path, "__playtime?", 11)) { char j[4096]; wh_playtime_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
+  if (!strcmp(path, "__game") || !strncmp(path, "__game?", 7)) { char j[460]; wh_game_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
+  if (!strcmp(path, "__playtime") || !strncmp(path, "__playtime?", 11)) {
+    char* j = (char*)malloc(6144);
+    if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
+    wh_playtime_json(j, 6144); wh_reply_json(c, 200, j); free(j); return;
+  }
+  if (!strcmp(path, "__games") || !strncmp(path, "__games?", 8)) {
+    char* j = (char*)malloc(12288);
+    if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
+    wh_games_json(j, 12288); wh_reply_json(c, 200, j); free(j); return;
+  }
+  if (!strncmp(path, "__appicon/", 10)) {
+    char tid[16] = "", fp[256] = "";
+    const char* s = path + 10;
+    size_t k = 0;
+    while (s[k] && s[k] != '?' && s[k] != '/' && k + 1 < sizeof tid) { tid[k] = s[k]; k++; }
+    tid[k] = 0;
+    if (wh_appicon_path(tid, fp, sizeof fp)) wh_send_image_file(c, fp, "image/png", 2 * 1024 * 1024, 300);
+    else wh_reply(c, "404 Not Found");
+    return;
+  }
+  if (!strcmp(path, "__captures") || !strncmp(path, "__captures?", 11)) {
+    char* j = (char*)malloc(8192);
+    if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
+    wh_captures_json(j, 8192); wh_reply_json(c, 200, j); free(j); return;
+  }
+  if (!strncmp(path, "__capture/", 10)) {
+    const char* s = path + 10;
+    char* endp = 0;
+    long idx = strtol(s, &endp, 10);
+    char fp[384] = ""; const char* mime = 0;
+    if (endp != s && (*endp == 0 || *endp == '?') && idx >= 0 && idx < 64 &&
+        wh_capture_lookup((int)idx, fp, sizeof fp, &mime)) {
+      wh_send_image_file(c, fp, mime, 8 * 1024 * 1024, 60);
+    } else {
+      wh_reply(c, "404 Not Found");
+    }
+    return;
+  }
   if (!strcmp(path, "__backgrounds") || !strncmp(path, "__backgrounds?", 14)) { wh_backgrounds_list(c); return; }
   if (!strncmp(path, "__bg/", 5)) { wh_bg_asset(c, path + 5, range[0] ? range : 0); return; }
   char shown[100]; snprintf(shown, sizeof shown, "%s", path);   /* for refused-request log lines */
@@ -932,6 +986,10 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
       if (rrc == 0 || rrc < -1) pending_reload = 0;   /* started or non-cooldown failure */
     }
     uint64_t t = wh_now_ms();
+    if (t >= next_sample) {
+      wh_game_tick();                         /* keep active game session timer accurate in background */
+      if (paused) next_sample = t + WH_SAMPLE_MS;
+    }
     if (!paused && t >= next_sample) {       /* ~1 Hz by deadline, not by iterations */
       next_sample = t + WH_SAMPLE_MS;
       /* A hub build no delta covered was just loaded (stock): once a delta for it

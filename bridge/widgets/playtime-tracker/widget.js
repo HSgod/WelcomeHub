@@ -1,151 +1,177 @@
-// playtime-tracker v1.1.0 - reads full historical PS5/PS4 playtime from
-// WelcomeHub.elf /__playtime (sl2_log.db) and adds live current-session time
-// from /__game.
+// playtime-tracker v2.0.0 - PS5 & PS4 playtime history (sl2_log.db + local
+// daemon tracker) with live current-game session duration and cover thumbnails.
 (function (wh) {
   var React = wh.React;
   var View = wh.View;
   var Label = wh.Label;
+  var Image = wh.Image;
   var ce = React.createElement;
   var F = wh.FontSizePS;
+  var B = wh.Button;
 
   var BASE = 'http://127.0.0.1:8098';
   var PLAYTIME_URL = BASE + '/__playtime';
-  var GAME_URL = BASE + '/__game';
-  var POLL_MS = 15000;
+  var ICON_URL = BASE + '/__appicon/';
+  var POLL_MS = 10000;
 
   var styles = wh.StyleSheet.create({
     body: { flex: 1, padding: 16 },
-    nowRow: { flexDirection: 'row', alignItems: 'center', marginTop: 6, marginBottom: 4 },
+    nowCard: {
+      flexDirection: 'row', alignItems: 'center',
+      backgroundColor: '#ffffff12', borderRadius: 10,
+      paddingHorizontal: 10, paddingVertical: 6, marginTop: 6, marginBottom: 4
+    },
     dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#6ee7a8', marginRight: 8 },
-    nowText: { fontSize: F.Size3XSmall, color: '#6ee7a8', flex: 1 },
-    row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 26 },
-    rowTall: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', height: 32 },
-    name: { fontSize: F.Size3XSmall, flex: 1, marginRight: 12 },
-    time: { fontSize: F.Size3XSmall, opacity: 0.75 },
-    dim: { fontSize: F.Size3XSmall, opacity: 0.6, marginTop: 10 },
-    foot: { fontSize: F.Size3XSmall, opacity: 0.5, marginTop: 'auto' }
+    nowName: { fontSize: F.Size3XSmall, color: '#6ee7a8', flex: 1, marginRight: 8 },
+    nowSess: { fontSize: F.Size4XSmall, color: '#6ee7a8' },
+    rowCompact: { flexDirection: 'row', alignItems: 'center', height: 28 },
+    rowTall: { flexDirection: 'row', alignItems: 'center', height: 42 },
+    rank: { fontSize: F.Size4XSmall, opacity: 0.45, width: 22 },
+    thumb: { width: 32, height: 32, borderRadius: 6, marginRight: 10, backgroundColor: '#ffffff14' },
+    nameWrap: { flex: 1, marginRight: 10 },
+    name: { fontSize: F.Size3XSmall },
+    sub: { fontSize: F.Size4XSmall, opacity: 0.55 },
+    time: { fontSize: F.Size3XSmall, opacity: 0.85 },
+    timeActive: { color: '#6ee7a8', opacity: 1 },
+    dim: { fontSize: F.Size3XSmall, opacity: 0.6, marginTop: 10 }
   });
 
   function formatTime(sec) {
     sec = Math.max(0, Math.floor(sec || 0));
     var h = Math.floor(sec / 3600);
     var m = Math.floor((sec % 3600) / 60);
+    if (h >= 100) return h + 'h';
     if (h > 0) return h + 'h ' + m + 'm';
     if (m > 0) return m + 'm';
-    return '<1m';
+    return sec > 0 ? '<1m' : '0m';
   }
 
   function PlaytimeTracker(props) {
     var settings = props.settings || {};
     var sortBy = settings.sort === 'recent' ? 'recent' : 'time';
+    var showIcons = settings.showIcons !== false;
     var hubVisible = props.hubVisible !== false;
 
-    var hs = React.useState([]), history = hs[0], setHistory = hs[1];
-    var ns = React.useState(null), nowPlaying = ns[0], setNowPlaying = ns[1];
-    var ss = React.useState(0), sessionSec = ss[0], setSessionSec = ss[1];
-    var lastTidRef = React.useRef(null);
-    var lastTickRef = React.useRef(Date.now());
+    var ds = React.useState(null), data = ds[0], setData = ds[1];
+    var es = React.useState(null), err = es[0], setErr = es[1];
+    var ns = React.useState(0), nonce = ns[0], setNonce = ns[1];
 
-    // Fetch full historical playtime from sl2_log.db via /__playtime
+    var st = React.useState(false), settled = st[0], setSettled = st[1];
+    React.useEffect(function () {
+      var t = setTimeout(function () { setSettled(true); }, 900);
+      return function () { clearTimeout(t); };
+    }, []);
+
     React.useEffect(function () {
       if (!hubVisible) return;
       var live = true;
-      function loadHistory() {
+      function load() {
         fetch(PLAYTIME_URL)
           .then(function (r) { return r.json(); })
           .then(function (d) {
-            if (live && d && d.ok && Array.isArray(d.games)) setHistory(d.games);
-          })
-          .catch(function () {});
-      }
-      loadHistory();
-      var hid = setInterval(loadHistory, 60000);
-      return function () { live = false; clearInterval(hid); };
-    }, [hubVisible]);
-
-    // Track currently running game session live via /__game
-    React.useEffect(function () {
-      var live = true;
-      function pollGame() {
-        var now = Date.now();
-        var dt = Math.round((now - lastTickRef.current) / 1000);
-        if (dt < 1 || dt > 120) dt = Math.round(POLL_MS / 1000);
-        lastTickRef.current = now;
-
-        fetch(GAME_URL)
-          .then(function (r) { return r.json(); })
-          .then(function (d) {
             if (!live) return;
-            if (d && d.running && d.titleId) {
-              var tid = String(d.titleId);
-              if (lastTidRef.current !== tid) {
-                lastTidRef.current = tid;
-                setSessionSec(0);
-              } else {
-                setSessionSec(function (v) { return v + dt; });
-              }
-              setNowPlaying({ id: tid, name: d.name || tid });
-            } else {
-              lastTidRef.current = null;
-              setNowPlaying(null);
-              setSessionSec(0);
-            }
+            if (d && d.ok && Array.isArray(d.games)) { setData(d); setErr(null); }
+            else setErr((d && d.error) || 'No playtime data');
           })
-          .catch(function () {});
+          .catch(function (e) { if (live) setErr((e && e.message) || 'Payload unreachable'); });
       }
-      pollGame();
-      var gid = setInterval(pollGame, POLL_MS);
-      return function () { live = false; clearInterval(gid); };
-    }, []);
+      load();
+      var id = setInterval(load, POLL_MS);
+      return function () { live = false; clearInterval(id); };
+    }, [hubVisible, nonce]);
 
-    // Merge historical games with live running session
-    var list = history.map(function (g) {
-      var extra = (nowPlaying && nowPlaying.id === g.id) ? sessionSec : 0;
-      return { id: g.id, name: g.name || g.id, sec: (g.sec || 0) + extra, last: g.last || '' };
-    });
-    if (nowPlaying && !list.some(function (g) { return g.id === nowPlaying.id; })) {
-      list.unshift({ id: nowPlaying.id, name: nowPlaying.name, sec: sessionSec, last: '9999-99-99' });
-    }
-
-    list.sort(function (a, b) {
-      if (sortBy === 'recent') return b.last > a.last ? 1 : (b.last < a.last ? -1 : b.sec - a.sec);
-      return b.sec - a.sec;
+    wh.onPressed(B.Square, function () {
+      setNonce(function (v) { return v + 1; });
+      wh.playSound('enter');
     });
 
     var cfg = props.config || {};
     var W = (props && props.width) || 504;
-    var H = (props && props.height) || 152;
-    var compact = H < 280;
-    var rowH = compact ? 26 : 32;
-    var usedH = 32 + 44 + (nowPlaying ? 26 : 0) + (H >= 280 ? 24 : 0);
-    var maxRows = Math.max(1, Math.floor((H - usedH) / rowH));
-    var visible = list.slice(0, maxRows);
+    var H = (props && props.height) || 328;
+    var compact = H < 250;
+    var canImages = settled && !props.editing && !!Image && showIcons && !compact;
 
-    return ce(View, { style: { width: W, height: H, borderRadius: 16, overflow: 'hidden' } },
-      ce(View, { style: styles.body },
-        ce(wh.Title, {
-          iconId: cfg.iconId || 'trophy',
-          badge: list.length ? (list.length + ' games') : null
-        }, cfg.title || 'Playtime Tracker'),
-        nowPlaying
-          ? ce(View, { style: styles.nowRow },
-              ce(View, { style: styles.dot }),
-              ce(Label, { style: styles.nowText, numberOfLines: 1 },
-                nowPlaying.name + ' (+' + formatTime(sessionSec) + ')'))
-          : null,
-        visible.length > 0
-          ? visible.map(function (item) {
-              return ce(View, { key: item.id, style: compact ? styles.row : styles.rowTall },
-                ce(Label, { style: styles.name, numberOfLines: 1 }, item.name),
-                ce(Label, { style: styles.time }, formatTime(item.sec)));
-            })
-          : ce(Label, { style: styles.dim }, 'Reading PS5 activity log (sl2_log.db)...'),
-        !compact
-          ? ce(Label, { style: styles.foot }, 'History from PS5 sl2_log.db  |  Options: sort order')
-          : null
-      )
-    );
+    var running = data && data.running ? data.running : null;
+    var games = (data && Array.isArray(data.games)) ? data.games.slice() : [];
+    if (sortBy === 'recent') {
+      games.sort(function (a, b) {
+        if (a.active !== b.active) return a.active ? -1 : 1;
+        var la = String(a.last || ''), lb = String(b.last || '');
+        if (lb !== la) return lb > la ? 1 : -1;
+        return (b.sec || 0) - (a.sec || 0);
+      });
+    } else {
+      games.sort(function (a, b) { return (b.sec || 0) - (a.sec || 0); });
+    }
+
+    var rowH = compact ? 28 : 42;
+    var headerH = 44 + (running ? 40 : 0);
+    var bottomPad = props.focused ? 44 : 12;
+    var maxRows = Math.max(1, Math.floor((H - 32 - headerH - bottomPad) / rowH));
+    var pager = wh.usePages ? wh.usePages(games.length, maxRows, { interval: 7000 }) : null;
+    var from = pager ? pager.first : 0;
+    var end = pager ? pager.end : Math.min(games.length, maxRows);
+    var visible = games.slice(from, end);
+
+    var badge = null;
+    if (pager && pager.label) badge = pager.label;
+    else if (data && data.totalSec > 0) badge = formatTime(data.totalSec) + ' total';
+
+    var body = [
+      ce(wh.Title, {
+        key: 't',
+        iconId: cfg.iconId,
+        badge: badge,
+        style: { marginBottom: 4 }
+      }, cfg.title || 'Playtime Tracker')
+    ];
+
+    if (running) {
+      body.push(
+        ce(View, { key: 'now', style: styles.nowCard },
+          ce(View, { style: styles.dot }),
+          ce(Label, { style: styles.nowName, numberOfLines: 1 }, running.name || running.id),
+          ce(Label, { style: styles.nowSess }, '+' + formatTime(running.sessionSec)))
+      );
+    }
+
+    if (!data && !err) {
+      body.push(ce(Label, { key: 'ld', style: styles.dim }, 'Loading playtime history...'));
+    } else if (!data && err) {
+      body.push(ce(Label, { key: 'er', style: styles.dim, numberOfLines: 2 }, 'Playtime unavailable: ' + err));
+    } else if (!games.length) {
+      body.push(ce(Label, { key: 'em', style: styles.dim, numberOfLines: 2 },
+        'No game sessions recorded yet. Launch a game to start tracking.'));
+    } else {
+      for (var i = 0; i < visible.length; i++) {
+        var g = visible[i];
+        var rankNum = from + i + 1;
+        var sessText = g.sessions ? (g.sessions + (g.sessions === 1 ? ' session' : ' sessions')) : '';
+        var subText = g.active
+          ? ('Playing now  +' + formatTime(g.sessionSec))
+          : (sessText + (g.last && g.last !== '0000-00-00' ? (sessText ? '  ' : '') + g.last : ''));
+        body.push(
+          ce(View, { key: g.id, style: compact ? styles.rowCompact : styles.rowTall },
+            ce(Label, { style: styles.rank }, String(rankNum)),
+            canImages && g.hasIcon
+              ? ce(Image, { source: { uri: ICON_URL + g.id }, resizeMode: 'cover', style: styles.thumb })
+              : (!compact && showIcons ? ce(View, { style: styles.thumb }) : null),
+            ce(View, { style: styles.nameWrap },
+              ce(Label, { style: styles.name, numberOfLines: 1 }, g.name || g.id),
+              !compact && subText
+                ? ce(Label, { style: [styles.sub, g.active ? styles.timeActive : null], numberOfLines: 1 }, subText)
+                : null),
+            ce(Label, { style: [styles.time, g.active ? styles.timeActive : null] }, formatTime(g.sec)))
+        );
+      }
+    }
+
+    return ce(View, { style: [styles.body, { width: W, height: H }] }, body);
   }
 
-  wh.register(PlaytimeTracker);
+  wh.register(PlaytimeTracker, {
+    keyGuide: function (st) {
+      return { square: 'Refresh', options: st.settings ? 'Settings' : null };
+    }
+  });
 })(globalThis.__wh);

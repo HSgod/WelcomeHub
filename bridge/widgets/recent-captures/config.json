@@ -1,0 +1,29 @@
+{
+  "id": "recent-captures",
+  "title": "Recent Captures",
+  "description": "Displays your latest local PS5 screenshots as a live photo frame with game titles and manual or auto slideshow.",
+  "glyph": "glyph.png",
+  "iconFallback": "app_media_gallery",
+  "size": 2,
+  "version": "1.0.0",
+  "settings": [
+    {
+      "id": "interval",
+      "title": "Slideshow speed",
+      "type": "choice",
+      "options": [
+        { "value": "15", "label": "Every 15 seconds" },
+        { "value": "30", "label": "Every 30 seconds" },
+        { "value": "60", "label": "Every 60 seconds" },
+        { "value": "0", "label": "Manual (L1 / R1)" }
+      ],
+      "default": "30"
+    },
+    {
+      "id": "showCaption",
+      "title": "Show game title",
+      "type": "toggle",
+      "default": true
+    }
+  ]
+}

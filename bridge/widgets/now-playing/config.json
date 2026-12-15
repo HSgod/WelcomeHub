@@ -1,0 +1,9 @@
+{
+  "id": "now-playing",
+  "title": "Now Playing",
+  "description": "Spotlight card for your active or last played PS5/PS4 game with cover art, live session time, total playtime, and 1-click resume.",
+  "glyph": "glyph.png",
+  "iconFallback": "game",
+  "size": 1,
+  "version": "1.0.0"
+}

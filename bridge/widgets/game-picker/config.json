@@ -1,0 +1,23 @@
+{
+  "id": "game-picker",
+  "title": "Game Picker",
+  "description": "Picks a random game from your installed PS5 & PS4 library with cover art, playtime info, and 1-click launch.",
+  "glyph": "glyph.png",
+  "iconFallback": "discover",
+  "size": 1,
+  "version": "1.0.0",
+  "settings": [
+    {
+      "id": "filter",
+      "title": "Pick from",
+      "type": "choice",
+      "options": [
+        { "value": "all", "label": "All installed games" },
+        { "value": "unplayed", "label": "Unplayed or under 2h" },
+        { "value": "ps5", "label": "PS5 games only" },
+        { "value": "ps4", "label": "PS4 games only" }
+      ],
+      "default": "all"
+    }
+  ]
+}

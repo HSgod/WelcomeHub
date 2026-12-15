@@ -1,0 +1,31 @@
+{
+  "id": "upcoming-releases",
+  "title": "Upcoming PS Releases",
+  "description": "Hottest upcoming PlayStation 5 & PS4 game releases with live countdowns from Metacritic (no API key needed).",
+  "glyph": "glyph.png",
+  "iconFallback": "new_arrival_game",
+  "size": 2,
+  "version": "1.0.0",
+  "settings": [
+    {
+      "id": "mode",
+      "title": "Show releases",
+      "type": "choice",
+      "options": [
+        { "value": "major", "label": "Major / Hottest (ESRB rated)" },
+        { "value": "all", "label": "All confirmed dates" }
+      ],
+      "default": "major"
+    },
+    {
+      "id": "platform",
+      "title": "Platform",
+      "type": "choice",
+      "options": [
+        { "value": "ps5", "label": "PlayStation 5" },
+        { "value": "ps4", "label": "PlayStation 4" }
+      ],
+      "default": "ps5"
+    }
+  ]
+}

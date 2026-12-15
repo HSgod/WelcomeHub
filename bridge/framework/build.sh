@@ -23,8 +23,9 @@ trap 'rm -rf "$BUILD"' EXIT
 cp "$HERE"/*.c "$HERE"/*.h "$HERE"/embed.S "$HERE"/store.html "$BUILD"/
 cp "$REPO_ROOT/activator/wh_db.c" "$REPO_ROOT/activator/wh_db.h" "$BUILD"/
 cp "$REPO_ROOT/activator/wh_signin.c" "$REPO_ROOT/activator/wh_signin.h" "$BUILD"/
-cp "$REPO_ROOT/activator/wh_trophies.c" "$REPO_ROOT/activator/wh_trophies.h" "$BUILD"/
 cp "$REPO_ROOT/activator/wh_playtime.c" "$REPO_ROOT/activator/wh_playtime.h" "$BUILD"/
+cp "$REPO_ROOT/activator/wh_games.c" "$REPO_ROOT/activator/wh_games.h" "$BUILD"/
+cp "$REPO_ROOT/activator/wh_captures.c" "$REPO_ROOT/activator/wh_captures.h" "$BUILD"/
 cp "$REPO_ROOT/third_party/npdat/npdat_auth.h" "$REPO_ROOT/third_party/npdat/npdat_config.h" "$BUILD"/
 cp "$REPO_ROOT/third_party/sqlite/sqlite3.c" "$REPO_ROOT/third_party/sqlite/sqlite3.h" "$BUILD"/
 cp "$DELTAS/deltas.S" "$DELTAS/deltas.h" "$BUILD"/
@@ -40,7 +41,7 @@ cp "$LOADER" "$BUILD/loader.min.js"
   cd "$BUILD"
   "$CC" -Wall -g -o WelcomeHub.elf \
     main.c util.c remote.c hookpoint.c prelude.c server.c install.c \
-    bridge.c game.c hubpatch.c hubauto.c wh_db.c wh_signin.c wh_trophies.c wh_playtime.c sqlite3.c \
+    bridge.c game.c hubpatch.c hubauto.c wh_db.c wh_signin.c wh_playtime.c wh_games.c wh_captures.c sqlite3.c \
     embed.S deltas.S \
     -lSceUserService -lSceSystemService -lSceRegMgr -lkernel_sys
 )
@@ -77,6 +78,8 @@ with zipfile.ZipFile(zpath, "r") as z:
     assert "config.json" in names and "widget.js" in names, f"missing required files in {zpath}"
     cfg = json.loads(z.read(names["config.json"]).decode("utf-8"))
     assert cfg.get("id") == wid, f"config.json id mismatch in {zpath}: {cfg.get('id')} != {wid}"
+    if cfg.get("glyph"):
+        assert cfg["glyph"] in names, f"missing glyph {cfg['glyph']} in {zpath}"
 PY
     echo "OK -> out/$id.zip (verified)"
   done

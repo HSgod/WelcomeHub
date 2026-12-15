@@ -1,9 +1,11 @@
 {
   "id": "mini-status",
   "title": "MINI Status Strip",
-  "description": "Compact MINI pill showing live clock, APU temperature, and free console storage.",
-  "iconId": "ps5",
+  "description": "Compact MINI pill showing live clock, APU temperature, optional fan speed, and free console storage.",
+  "glyph": "glyph.png",
+  "iconFallback": "ps5",
   "size": 0,
+  "version": "1.1.0",
   "settings": [
     {
       "id": "unit",
@@ -14,6 +16,12 @@
         { "value": "f", "label": "Fahrenheit" }
       ],
       "default": "c"
+    },
+    {
+      "id": "showFan",
+      "title": "Show fan speed",
+      "type": "toggle",
+      "default": false
     }
   ]
 }

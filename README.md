@@ -34,9 +34,13 @@ http://<YOUR-PS5-IP>:8098
 ```
 
 From there you can install widgets with one click, or upload any `.zip` file from the `widgets/` folder included in the download:
-* **Console Stats** — temperatures, fan speed, storage & uptime
-* **Playtime Tracker** — tracks how long you play each game offline
-* **Network Info**, **Payload Monitor**, **Payload Launcher**, **Weather**, **Home Assistant**
+* **Playtime Tracker** — tracks full PS5/PS4 playtime history from `sl2_log.db` + live active session time
+* **Now Playing** — active/last game spotlight with cover art, session & total playtime, and 1-click launch
+* **Game Picker** — picks a random game from your installed PS5/PS4 library and launches it directly
+* **Recent Captures** — live photo frame showing your latest local PS5 screenshots
+* **Upcoming PS Releases** — hottest upcoming PS5/PS4 game releases with live countdowns (no API key needed)
+* **MINI Status Strip** & **Mini Calendar** — compact status pill & offline monthly calendar
+* Plus upstream widgets: **Console Stats**, **Network Info**, **Payload Monitor**, **Payload Launcher**, **Weather**, **Home Assistant**
 
 ---
 

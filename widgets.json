@@ -4,113 +4,106 @@
     {
       "id": "playtime-tracker",
       "name": "Playtime Tracker",
-      "description": "Reads your full PS5/PS4 playtime history from sl2_log.db and tracks live game sessions.",
-      "version": "1.1.0",
+      "description": "Tracks your PS5 & PS4 playtime history from sl2_log.db and counts active game sessions in real time.",
+      "version": "2.0.0",
+      "author": "HSgod",
+      "category": "Gaming",
+      "size": 2,
+      "iconId": "wh:playtime-tracker",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/glyph.png"
+      }
+    },
+    {
+      "id": "now-playing",
+      "name": "Now Playing",
+      "description": "Spotlight card for your active or last played PS5/PS4 game with cover art, live session time, total playtime, and 1-click resume.",
+      "version": "1.0.0",
       "author": "HSgod",
       "category": "Gaming",
       "size": 1,
-      "iconId": "trophy",
+      "iconId": "wh:now-playing",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/widget.js"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/now-playing/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/now-playing/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/now-playing/glyph.png"
+      }
+    },
+    {
+      "id": "game-picker",
+      "name": "Game Picker",
+      "description": "Picks a random game from your installed PS5 & PS4 library with cover art, playtime info, and 1-click launch.",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Gaming",
+      "size": 1,
+      "iconId": "wh:game-picker",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-picker/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-picker/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-picker/glyph.png"
+      }
+    },
+    {
+      "id": "recent-captures",
+      "name": "Recent Captures",
+      "description": "Displays your latest local PS5 screenshots as a live photo frame with game titles and manual or auto slideshow.",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Media",
+      "size": 2,
+      "iconId": "wh:recent-captures",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/recent-captures/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/recent-captures/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/recent-captures/glyph.png"
+      }
+    },
+    {
+      "id": "upcoming-releases",
+      "name": "Upcoming PS Releases",
+      "description": "Hottest upcoming PlayStation 5 & PS4 game releases with live countdowns from Metacritic (no API key needed).",
+      "version": "1.0.0",
+      "author": "HSgod",
+      "category": "Gaming",
+      "size": 2,
+      "iconId": "wh:upcoming-releases",
+      "files": {
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/upcoming-releases/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/upcoming-releases/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/upcoming-releases/glyph.png"
       }
     },
     {
       "id": "mini-status",
       "name": "MINI Status Strip",
-      "description": "Compact MINI pill showing live clock, APU temperature, and free console storage.",
-      "version": "1.0.0",
+      "description": "Compact MINI pill showing live clock, APU temperature, optional fan speed, and free console storage.",
+      "version": "1.1.0",
       "author": "HSgod",
       "category": "System",
       "size": 0,
-      "iconId": "ps5",
+      "iconId": "wh:mini-status",
       "files": {
         "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/widget.js"
-      }
-    },
-    {
-      "id": "gaming-timer",
-      "name": "Gaming Timer",
-      "description": "Session & break countdown timer with a native PS5 notification when time is up.",
-      "version": "1.0.0",
-      "author": "HSgod",
-      "category": "Gaming",
-      "size": 1,
-      "iconId": "date_time",
-      "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/gaming-timer/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/gaming-timer/widget.js"
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/glyph.png"
       }
     },
     {
       "id": "mini-calendar",
       "name": "Mini Calendar",
-      "description": "Clean offline monthly calendar with today highlighted.",
-      "version": "1.0.0",
+      "description": "Clean offline monthly calendar with today highlighted and L1/R1 month navigation.",
+      "version": "1.1.0",
       "author": "HSgod",
       "category": "Tools",
       "size": 2,
-      "iconId": "date_time",
+      "iconId": "wh:mini-calendar",
       "files": {
         "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/widget.js"
-      }
-    },
-    {
-      "id": "game-backlog",
-      "name": "Game Backlog",
-      "description": "Keep a list of games to play and roll a random pick for tonight.",
-      "version": "1.0.0",
-      "author": "HSgod",
-      "category": "Gaming",
-      "size": 1,
-      "iconId": "trophy",
-      "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-backlog/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-backlog/widget.js"
-      }
-    },
-    {
-      "id": "countdown",
-      "name": "Countdown",
-      "description": "Offline countdown to upcoming game releases or custom dates.",
-      "version": "1.0.0",
-      "author": "HSgod",
-      "category": "Gaming",
-      "size": 1,
-      "iconId": "date_time",
-      "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/countdown/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/countdown/widget.js"
-      }
-    },
-    {
-      "id": "sticky-notes",
-      "name": "Sticky Notes",
-      "description": "Quick offline notes, cheat shortcuts, or reminders right on your Welcome Hub.",
-      "version": "1.0.0",
-      "author": "HSgod",
-      "category": "Tools",
-      "size": 1,
-      "iconId": "app_welcome",
-      "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/sticky-notes/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/sticky-notes/widget.js"
-      }
-    },
-    {
-      "id": "offline-trophies",
-      "name": "Offline Trophies",
-      "description": "Displays your local PS5/PS4 trophy counts and recent game completion progress completely offline.",
-      "version": "1.0.0",
-      "author": "HSgod",
-      "category": "Gaming",
-      "size": 1,
-      "iconId": "trophy",
-      "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/offline-trophies/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/offline-trophies/widget.js"
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/glyph.png"
       }
     }
   ]
