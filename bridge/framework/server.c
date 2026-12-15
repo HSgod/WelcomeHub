@@ -383,6 +383,7 @@ static void wh_log_endpoint(int c, char* q){
 static int wh_settings_path(const char* w, char* fp, size_t n){
   if (!strcmp(w, ".hub")) { snprintf(fp, n, "%s/.hub.json", WH_WIDGETS_DIR); return 1; }
   if (!strcmp(w, ".cc")) { snprintf(fp, n, "%s/.cc.json", WH_WIDGETS_DIR); return 1; }
+  if (!strcmp(w, ".bg")) { snprintf(fp, n, "%s/.bg.json", WH_WIDGETS_DIR); return 1; }
   if (!w[0] || !wh_name_ok(w, strlen(w))) return 0;
   snprintf(fp, n, "%s/%s/%s", WH_WIDGETS_DIR, w, WH_SET_FILE);
   return 1;
@@ -864,7 +865,7 @@ static void wh_asset_conn(int c, int is_local){
     char fp[384] = ""; const char* mime = 0;
     if (endp != s && (*endp == 0 || *endp == '?') && idx >= 0 && idx < 64 &&
         wh_capture_lookup((int)idx, fp, sizeof fp, &mime)) {
-      wh_send_image_file(c, fp, mime, 8 * 1024 * 1024, 60);
+      wh_send_image_file(c, fp, mime, 24 * 1024 * 1024, 60);
     } else {
       wh_reply(c, "404 Not Found");
     }

@@ -4226,43 +4226,150 @@
       }
     }
   };
-  // Persist custom animated backgrounds in AsyncStorage ('wh:customBg') so they
-  // survive sign-out/sign-in and preserve their .audio (muted: false) flag.
+  // Persist ANY chosen Welcome Hub background (PlayStation static/animated,
+  // Game art, Media Gallery screenshots, and custom /data/wh-backgrounds/*.mp4)
+  // in both AsyncStorage ('wh:customBg') and the payload's disk backup
+  // (/data/wh-widgets/.bg.json via /__wset?w=.bg) so it survives cold reboots,
+  // offline boots, and sign-out/sign-in without resetting to Sony's default.
   var WH_BG_KEY = 'wh:customBg';
+  var WH_BG_GET_URL = 'http://127.0.0.1:8098/__wget?w=.bg';
+  var WH_BG_SET_URL = 'http://127.0.0.1:8098/__wset?w=.bg&h=';
   wh.__bgPersist = function () {
     var hubRequire = root.__whRequire,
       mods = root.__wh_hubmods || {},
       storage = vendor && vendor.AsyncStorage;
-    if (typeof hubRequire !== 'function' || !mods.bgStore || !storage) return;
+    if (typeof hubRequire !== 'function' || !mods.bgStore) return;
     try {
       var st = hubRequire(mods.bgStore);
       if (!st || typeof st.fetch !== 'function' || st.fetch.__wh) return;
       var origFetch = st.fetch,
         origSave = st.save,
         origClear = st.clear;
+      var DEF_PH = '/system/vsh_asset/welcome-hub-animated-background-0-placeholder.jpg';
+      var diskSynced = 0;
       var isOurs = function (u) {
         return typeof u === 'string' && u.indexOf('http://127.0.0.1:8098/__bg/') === 0;
+      };
+      var packRec = function (imgUri, basemat, vsrc, vBaseMat, muted) {
+        var rec = { uri: imgUri || '', basemat: basemat || 'EllipseNarrow' };
+        if (vsrc) {
+          rec.videoUri = vsrc;
+          rec.videoBaseMat = vBaseMat || 'linear';
+          rec.muted = muted === false ? false : true;
+        }
+        return rec;
+      };
+      var writeDisk = function (obj) {
+        try {
+          var hex = settingsHex(obj);
+          if (hex && typeof root.fetch === 'function') {
+            root.fetch(WH_BG_SET_URL + hex).catch(function () {});
+          }
+        } catch (e) {}
+      };
+      var writeBackup = function (rec) {
+        try {
+          if (rec && (rec.uri || rec.videoUri)) {
+            if (storage && typeof storage.setItem === 'function') {
+              root.Promise.resolve(storage.setItem(WH_BG_KEY, root.JSON.stringify(rec))).catch(function () {});
+            }
+            writeDisk(rec);
+            diskSynced = 1;
+          } else {
+            if (storage && typeof storage.removeItem === 'function') {
+              root.Promise.resolve(storage.removeItem(WH_BG_KEY)).catch(function () {});
+            }
+            writeDisk({ cleared: 1 });
+            diskSynced = 1;
+          }
+        } catch (e) {}
+      };
+      var buildResult = function (d) {
+        if (!d || typeof d !== 'object' || d.cleared) return null;
+        if (d.videoUri) {
+          var vres = {
+            image: { uri: d.uri || DEF_PH, basemat: d.basemat || 'EllipseNarrow' },
+            video: { src: d.videoUri, basemat: d.videoBaseMat || 'linear' },
+          };
+          if (d.muted === false) vres.video.muted = false;
+          return vres;
+        }
+        if (d.uri) {
+          return {
+            image: { uri: d.uri, basemat: d.basemat || 'EllipseNarrow' },
+          };
+        }
+        return null;
+      };
+      var readDiskBackup = function () {
+        if (typeof root.fetch !== 'function') return root.Promise.resolve(null);
+        return root
+          .fetch(WH_BG_GET_URL)
+          .then(function (r) {
+            return r && r.ok ? r.json() : null;
+          })
+          .catch(function () {
+            return null;
+          });
       };
       var wrappedFetch = function () {
         var self = this,
           args = arguments;
-        return root.Promise.resolve(storage.getItem(WH_BG_KEY))
+        var storageP =
+          storage && typeof storage.getItem === 'function'
+            ? root.Promise.resolve(storage.getItem(WH_BG_KEY)).catch(function () {
+                return null;
+              })
+            : root.Promise.resolve(null);
+        return storageP
           .then(function (raw) {
             if (raw) {
               try {
                 var d = root.JSON.parse(raw);
-                if (d && d.videoUri && isOurs(d.videoUri)) {
-                  var res = {
-                    image: { uri: d.uri || '/system/vsh_asset/welcome-hub-animated-background-0-placeholder.jpg', basemat: d.basemat || 'EllipseNarrow' },
-                    video: { src: d.videoUri, basemat: d.videoBaseMat || 'linear' },
-                  };
-                  if (d.muted === false) res.video.muted = false;
-                  logLine('backgrounds: restored saved custom background ' + d.videoUri);
+                var res = buildResult(d);
+                if (res) {
+                  if (!diskSynced) {
+                    writeDisk(d);
+                    diskSynced = 1;
+                  }
+                  logLine('backgrounds: restored saved background ' + (d.videoUri || d.uri));
                   return res;
                 }
               } catch (e) {}
             }
-            return origFetch.apply(self, args);
+            return readDiskBackup().then(function (disk) {
+              var dres = buildResult(disk);
+              if (dres) {
+                diskSynced = 1;
+                if (storage && typeof storage.setItem === 'function') {
+                  try {
+                    root.Promise.resolve(storage.setItem(WH_BG_KEY, root.JSON.stringify(disk))).catch(function () {});
+                  } catch (e) {}
+                }
+                logLine('backgrounds: restored disk-backed background ' + (disk.videoUri || disk.uri));
+                return dres;
+              }
+              return root.Promise.resolve(origFetch.apply(self, args)).then(function (orig) {
+                // Snapshot any stock background already active (unless explicitly cleared)
+                // so future reboots preserve it too.
+                if (!(disk && disk.cleared) && orig && typeof orig === 'object') {
+                  var ou = (orig.image && orig.image.uri) || '';
+                  var ov = (orig.video && orig.video.src) || '';
+                  if (ou || ov) {
+                    writeBackup(
+                      packRec(
+                        ou,
+                        orig.image && orig.image.basemat,
+                        ov,
+                        orig.video && orig.video.basemat,
+                        orig.video && orig.video.muted
+                      )
+                    );
+                  }
+                }
+                return orig;
+              });
+            });
           })
           .catch(function () {
             return origFetch.apply(self, args);
@@ -4273,36 +4380,37 @@
       if (st['default'] === origFetch) st['default'] = wrappedFetch;
       if (typeof origSave === 'function') {
         st.save = function (uri, bg) {
-          var vsrc = bg && bg.video && bg.video.src;
+          var rawUri = typeof uri === 'string' ? uri : '';
+          var obj = bg && typeof bg === 'object' ? bg : uri && typeof uri === 'object' ? uri : null;
+          var imgUri = rawUri || (obj && obj.image && obj.image.uri) || (obj && obj.uri) || '';
+          var vsrc = (obj && obj.video && obj.video.src) || (obj && obj.videoUri) || '';
           try {
-            if (isOurs(vsrc) || isOurs(uri)) {
-              var rec = {
-                uri: uri || (bg && bg.image && bg.image.uri) || '',
-                basemat: (bg && bg.image && bg.image.basemat) || 'EllipseNarrow',
-                videoUri: vsrc || '',
-                videoBaseMat: (bg && bg.video && bg.video.basemat) || 'linear',
-                muted: bg && bg.video && bg.video.muted === false ? false : true,
-              };
-              root.Promise.resolve(storage.setItem(WH_BG_KEY, root.JSON.stringify(rec))).catch(function () {});
-              logLine('backgrounds: saved custom background ' + (vsrc || uri));
-              return;
+            if (imgUri || vsrc) {
+              var rec = packRec(
+                imgUri,
+                (obj && obj.image && obj.image.basemat) || (obj && obj.basemat),
+                vsrc,
+                (obj && obj.video && obj.video.basemat) || (obj && obj.videoBaseMat),
+                obj && obj.video && obj.video.muted
+              );
+              writeBackup(rec);
+              logLine('backgrounds: saved persistent background ' + (vsrc || imgUri));
+              if (isOurs(vsrc) || isOurs(imgUri)) return root.Promise.resolve();
             }
-            root.Promise.resolve(storage.removeItem(WH_BG_KEY)).catch(function () {});
           } catch (e) {}
           return origSave.apply(this, arguments);
         };
       }
       if (typeof origClear === 'function') {
         st.clear = function () {
-          try {
-            root.Promise.resolve(storage.removeItem(WH_BG_KEY)).catch(function () {});
-          } catch (e) {}
+          writeBackup(null);
+          logLine('backgrounds: cleared saved background');
           return origClear.apply(this, arguments);
         };
       }
-      logLine('custom background persistence on');
+      logLine('background persistence on (AsyncStorage + .bg.json)');
     } catch (e) {
-      logLine('custom background persistence failed: ' + errorText(e), 0, 1);
+      logLine('background persistence failed: ' + errorText(e), 0, 1);
     }
   };
   // Custom animated (.mp4) backgrounds from /data/wh-backgrounds/ in the stock

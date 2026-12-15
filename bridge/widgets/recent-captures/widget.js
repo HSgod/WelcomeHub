@@ -1,6 +1,7 @@
-// recent-captures v1.0.0 - Local PS5 screenshot photo frame powered by
+// recent-captures v1.1.0 - Local PS5 screenshot photo frame powered by
 // /__captures and /__capture/<idx>. Full-bleed cover image with dark scrim,
-// game title from sibling .dat/appmeta, and L1/R1 or auto slideshow.
+// game title from sibling .dat/appmeta, L1/R1 slideshow, and X to open a
+// built-in full-screen screenshot viewer (plus Triangle for the game's Hub).
 (function (wh) {
   var React = wh.React;
   var View = wh.View;
@@ -28,8 +29,24 @@
     body: { flex: 1, padding: 16 },
     capGame: { fontSize: F.Size3XSmall },
     capMeta: { fontSize: F.Size4XSmall, opacity: 0.7, marginTop: 2 },
-    empty: { fontSize: F.Size3XSmall, opacity: 0.6, marginTop: 10 }
+    empty: { fontSize: F.Size3XSmall, opacity: 0.6, marginTop: 10 },
+    pageRoot: { width: '100%', height: '100%', backgroundColor: '#080b12', alignItems: 'center', justifyContent: 'center' },
+    pageImg: { width: '100%', height: '100%' },
+    pageBar: {
+      position: 'absolute', left: 0, right: 0, bottom: 0,
+      paddingHorizontal: 48, paddingTop: 18, paddingBottom: 56,
+      backgroundColor: '#000000a6', flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'
+    },
+    pageTitle: { fontSize: F.SizeNormal },
+    pageSub: { fontSize: F.Size3XSmall, opacity: 0.75, marginTop: 4 },
+    pageCount: { fontSize: F.SizeSmall, opacity: 0.8 }
   });
+
+  function isLaunchableGameTid(tid) {
+    if (!tid || tid.length !== 9) return false;
+    var p = tid.slice(0, 4);
+    return p === 'PPSA' || p === 'PPXA' || p === 'CUSA' || p === 'CUSB';
+  }
 
   function RecentCaptures(props) {
     var settings = props.settings || {};
@@ -85,6 +102,8 @@
       wh.playSound('move');
     }
 
+    var cur = count > 0 ? caps[idx % count] : null;
+
     wh.onPressed(B.L1, function () { return step(-1); });
     wh.onPressed(B.R1, function () { return step(1); });
     wh.onPressed(B.Square, function () {
@@ -93,14 +112,23 @@
       wh.playSound('enter');
     });
     wh.onPressed(B.Cross, function () {
+      if (!count) return;
+      if (props.openPage) {
+        wh.playSound('enter');
+        props.openPage({ captures: caps, index: idx % count });
+      } else {
+        step(1);
+      }
+    });
+    wh.onPressed(B.Triangle, function () {
+      if (!cur || !isLaunchableGameTid(cur.tid)) return;
       wh.playSound('enter');
-      wh.launch('psgm:play?id=NPXS40087');
+      wh.launch('psgamehub:main?titleId=' + cur.tid);
     });
 
     var cfg = props.config || {};
     var W = (props && props.width) || 504;
     var H = (props && props.height) || 328;
-    var cur = count > 0 ? caps[idx % count] : null;
     var canImg = settled && !props.editing && !!Image && !!cur;
     var badge = count > 0 ? ((idx % count) + 1 + ' / ' + count + (paused ? ' (Paused)' : '')) : null;
 
@@ -146,9 +174,70 @@
     return ce(View, { style: [styles.root, { width: W, height: H }] }, layers);
   }
 
+  // Full-screen screenshot viewer opened with Cross (X) from the tile.
+  function CapturePage(props) {
+    var params = props.params || {};
+    var caps = Array.isArray(params.captures) ? params.captures : [];
+    var is = React.useState(params.index || 0), pos = is[0], setPos = is[1];
+    var count = caps.length;
+    var cur = count ? caps[((pos % count) + count) % count] : null;
+
+    function move(dir) {
+      if (count < 2) return;
+      setPos(function (p) { return (p + dir + count) % count; });
+      wh.playSound('move');
+    }
+
+    function openHub() {
+      if (!cur || !isLaunchableGameTid(cur.tid)) return;
+      wh.playSound('enter');
+      wh.launch('psgamehub:main?titleId=' + cur.tid);
+    }
+
+    var kgProps = null;
+    if (wh.KeyGuidePS) {
+      kgProps = {
+        autoHideBehavior: 'none',
+        style: { position: 'absolute', left: 0, right: 0, bottom: 0 },
+        back: 'Back'
+      };
+      if (count > 1) {
+        kgProps.l1 = 'Prev';
+        kgProps.r1 = 'Next';
+      }
+      if (cur && isLaunchableGameTid(cur.tid)) {
+        kgProps.triangle = 'Game Hub';
+      }
+    }
+
+    return ce(View, {
+      focusable: true,
+      style: styles.pageRoot,
+      onPress: function () { if (count > 1) move(1); },
+      onLeftKeyDown: function () { move(-1); return false; },
+      onRightKeyDown: function () { move(1); return false; },
+      onLKeyDown: function () { move(-1); return false; },
+      onRKeyDown: function () { move(1); return false; },
+      onTriangleKeyDown: openHub
+    },
+      cur && Image
+        ? ce(Image, { source: { uri: cur.url }, resizeMode: 'contain', style: styles.pageImg })
+        : ce(Label, { style: styles.empty }, 'No screenshot to display.'),
+      cur
+        ? ce(View, { style: styles.pageBar },
+            ce(View, { style: { flex: 1, marginRight: 24 } },
+              ce(Label, { style: styles.pageTitle, numberOfLines: 1 }, cur.game || 'PS5 Capture'),
+              cur.date ? ce(Label, { style: styles.pageSub, numberOfLines: 1 }, cur.date) : null),
+            ce(Label, { style: styles.pageCount }, (((pos % count) + count) % count + 1) + ' / ' + count))
+        : null,
+      kgProps ? ce(wh.KeyGuidePS, kgProps) : null
+    );
+  }
+
   wh.register(RecentCaptures, {
     keyGuide: function (st) {
-      return { enter: 'Gallery', l1: 'Prev', r1: 'Next', square: 'Pause', options: st.settings ? 'Settings' : null };
+      return { enter: 'View', l1: 'Prev', r1: 'Next', square: 'Pause', options: st.settings ? 'Settings' : null };
     }
   });
+  wh.registerPage(CapturePage);
 })(globalThis.__wh);

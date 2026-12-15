@@ -49,8 +49,8 @@
     {
       "id": "recent-captures",
       "name": "Recent Captures",
-      "description": "Displays your latest local PS5 screenshots as a live photo frame with game titles and manual or auto slideshow.",
-      "version": "1.0.0",
+      "description": "Displays your latest local PS5 screenshots as a live photo frame with full-screen viewer, game titles, and slideshow.",
+      "version": "1.1.0",
       "author": "HSgod",
       "category": "Media",
       "size": 2,

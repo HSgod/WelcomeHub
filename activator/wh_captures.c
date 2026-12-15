@@ -33,7 +33,7 @@ void wh_flog(const char *tag, const char *fmt, ...);
 #endif
 
 #define MAX_CAPTURES     24
-#define MAX_IMG_BYTES    (8 * 1024 * 1024)
+#define MAX_IMG_BYTES    (24 * 1024 * 1024)
 #define DAT_NAME_OFFSET  0x44
 
 typedef struct {
@@ -121,7 +121,7 @@ static void insert_newest(scan_ctx_t *ctx, const cap_item_t *cand) {
 }
 
 static void walk_dir(const char *dir_path, const char *cur_tid, int depth, scan_ctx_t *ctx) {
-	if(depth > 4) return;
+	if(depth > 6) return;
 	DIR *d = opendir(dir_path);
 	if(!d) return;
 
@@ -183,6 +183,7 @@ static void refresh_captures(void) {
 	memcpy(g_caps, ctx->items, (size_t)ctx->count * sizeof(cap_item_t));
 	g_ncaps = ctx->count;
 	g_scanned_at = now;
+	wh_flog("captures", "scanned %s: total=%d kept=%d", WH_CAPTURES_ROOT, ctx->total_seen, g_ncaps);
 	free(ctx);
 }
 
