@@ -878,21 +878,10 @@
     });
     var sourceState = React.useState(0),
       sourceIndex = sourceState[0],
-      setSourceIndex = sourceState[1],
-      loadedRef = React.useRef(false);
-    React.useEffect(
-      function () {
-        loadedRef.current = false;
-        if (!sources.length || sourceIndex >= sources.length) return;
-        var timer = root.setTimeout(function () {
-          if (!loadedRef.current) setSourceIndex(sourceIndex + 1);
-        }, 4000);
-        return function () {
-          root.clearTimeout(timer);
-        };
-      },
-      [sourceIndex, sources.length]
-    );
+      setSourceIndex = sourceState[1];
+    // Never unmount an in-flight Image on a short timer: on PS5 RNPS removing
+    // an Image while its HTTP request is active can crash SceShellUI (CE-108262-9).
+    // Advance only on native onError after the request has already terminated.
     var StockHeader = wh.__hubHeader;
     if (StockHeader && !props.icon && !sources.length) {
       var header = createElement(
@@ -919,9 +908,6 @@
         key: 'i' + sourceIndex,
         source: typeof source === 'string' ? { uri: source } : source,
         style: iconStyle,
-        onLoad: function () {
-          loadedRef.current = true;
-        },
         onError: function () {
           setSourceIndex(sourceIndex + 1);
         },
@@ -969,31 +955,12 @@
   var StockIconPS = wh.IconPS;
   wh.__IconPSOrig = StockIconPS;
   // A PNG glyph served by the asset server, tinted like a stock icon; falls back
-  // to a stock IconPS id when it fails or takes longer than 4 s.
+  // to a stock IconPS id only on native onError (never via a mid-load timeout,
+  // because unmounting a loading RNPS Image can crash SceShellUI / CE-108262-9).
   wh.GlyphImage = function (props) {
     var failedState = React.useState(0),
       failed = failedState[0],
-      setFailed = failedState[1],
-      loadedRef = React.useRef(false);
-    React.useEffect(
-      function () {
-        var timer = root.setTimeout(function () {
-          if (!loadedRef.current) {
-            logLine(
-              'glyph image did not load within 4s: ' +
-                props.uri +
-                ' -> stock ' +
-                (props.fallback || 'app_welcome')
-            );
-            setFailed(1);
-          }
-        }, 4000);
-        return function () {
-          root.clearTimeout(timer);
-        };
-      },
-      [props.uri]
-    );
+      setFailed = failedState[1];
     if (failed || !Image)
       return StockIconPS
         ? createElement(StockIconPS, {
@@ -1005,9 +972,6 @@
       source: { uri: props.uri },
       resizeMode: 'contain',
       style: [props.style, { width: props.size, height: props.size, tintColor: props.color }],
-      onLoad: function () {
-        loadedRef.current = true;
-      },
       onError: function (e) {
         logLine(
           'glyph image failed: ' +
@@ -4303,14 +4267,26 @@
       };
       var readDiskBackup = function () {
         if (typeof root.fetch !== 'function') return root.Promise.resolve(null);
-        return root
-          .fetch(WH_BG_GET_URL)
-          .then(function (r) {
-            return r && r.ok ? r.json() : null;
-          })
-          .catch(function () {
-            return null;
-          });
+        return new root.Promise(function (resolve) {
+          var done = false;
+          var finish = function (val) {
+            if (done) return;
+            done = true;
+            try { root.clearTimeout(t); } catch (e) {}
+            resolve(val);
+          };
+          var t = root.setTimeout(function () {
+            finish(null);
+          }, 2500);
+          root
+            .fetch(WH_BG_GET_URL)
+            .then(function (r) {
+              return r && r.ok ? r.json() : null;
+            })
+            .then(finish, function () {
+              finish(null);
+            });
+        });
       };
       var wrappedFetch = function () {
         var self = this,

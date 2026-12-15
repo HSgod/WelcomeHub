@@ -1,4 +1,4 @@
-// game-picker v1.0.0 - Smart random picker over your actually installed PS5 &
+// game-picker v1.1.0 - Smart random picker over your actually installed PS5 &
 // PS4 games (/__games) with cover art (/__appicon/<tid>), playtime info,
 // Square to roll and Cross to launch immediately via wh.launch.
 (function (wh) {
@@ -65,9 +65,10 @@
     var es = React.useState(null), err = es[0], setErr = es[1];
     var is = React.useState(0), idx = is[0], setIdx = is[1];
     var st = React.useState(false), settled = st[0], setSettled = st[1];
+    var lastSwitchRef = React.useRef(0);
 
     React.useEffect(function () {
-      var t = setTimeout(function () { setSettled(true); }, 900);
+      var t = setTimeout(function () { setSettled(true); }, 1200);
       return function () { clearTimeout(t); };
     }, []);
 
@@ -96,8 +97,15 @@
     var safeIdx = list.length ? (idx % list.length) : 0;
     var picked = list.length ? list[safeIdx] : null;
 
+    function canSwitch() {
+      var now = Date.now();
+      if (now - lastSwitchRef.current < 250) return false;
+      lastSwitchRef.current = now;
+      return true;
+    }
+
     function roll() {
-      if (list.length <= 1) return;
+      if (list.length <= 1 || !canSwitch()) return;
       var next = Math.floor(Math.random() * list.length);
       if (next === safeIdx) next = (next + 1) % list.length;
       setIdx(next);
@@ -112,11 +120,13 @@
     });
     wh.onPressed(B.L1, function () {
       if (list.length <= 1) return false;
+      if (!canSwitch()) return;
       setIdx((safeIdx - 1 + list.length) % list.length);
       wh.playSound('move');
     });
     wh.onPressed(B.R1, function () {
       if (list.length <= 1) return false;
+      if (!canSwitch()) return;
       setIdx((safeIdx + 1) % list.length);
       wh.playSound('move');
     });
@@ -125,7 +135,7 @@
     var W = (props && props.width) || 504;
     var H = (props && props.height) || 152;
     var tall = H >= 260;
-    var showImg = settled && !props.editing && !!Image && picked && picked.hasIcon;
+    var showImg = settled && hubVisible && !props.editing && !!Image && picked && picked.hasIcon;
     var badge = list.length ? (list.length + (list.length === 1 ? ' game' : ' games')) : null;
 
     var body = [
@@ -144,7 +154,7 @@
       body.push(
         ce(View, { key: 'p', style: styles.pickRow },
           showImg
-            ? ce(Image, { source: { uri: ICON_URL + picked.id }, resizeMode: 'cover', style: coverStyle })
+            ? ce(Image, { key: 'cover', source: { uri: ICON_URL + picked.id }, resizeMode: 'cover', style: coverStyle })
             : ce(View, { style: coverStyle }),
           ce(View, { style: styles.info },
             ce(Label, { style: styles.pickName, numberOfLines: tall ? 2 : 1 }, picked.name || picked.id),

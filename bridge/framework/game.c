@@ -158,7 +158,7 @@ static int64_t g_last_tick_mono = 0;
 
 void wh_game_tick(void){
   int64_t now = mono_sec();
-  if (g_last_tick_mono && now - g_last_tick_mono < 2) return;
+  if (g_last_tick_mono && now - g_last_tick_mono < 5) return;
   int64_t dt = g_last_tick_mono ? (now - g_last_tick_mono) : 0;
   g_last_tick_mono = now;
   /* Clamp delta: if the console slept in Rest Mode, never count sleep time. */

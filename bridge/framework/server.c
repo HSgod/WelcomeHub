@@ -132,9 +132,16 @@ typedef int (*WHUriLaunchFn)(const char*, WHLaunchUriParam*);
 static int g_shellui_handle = -1;
 static WHUriLaunchFn g_shellui_launch = 0;
 static int g_shellui_state = 0;            /* 0 = unknown, 1 = ready, -1 = unusable */
+static pthread_mutex_t g_launch_mu = PTHREAD_MUTEX_INITIALIZER;
 static int wh_user_service(void){
   static int tried = 0, ready = 0;
-  if (!tried) { tried = 1; ready = (sceUserServiceInitialize(0) == 0); if (!ready) wh_flog("assets", "user service init failed"); }
+  if (!tried) {
+    tried = 1;
+    int rc = sceUserServiceInitialize(0);
+    /* 0x80960003 = SCE_USER_SERVICE_ERROR_ALREADY_INITIALIZED (if another module initialized it) */
+    ready = (rc == 0 || (uint32_t)rc == 0x80960003u);
+    if (!ready) wh_flog("assets", "user service init failed (rc=%#x)", (unsigned)rc);
+  }
   return ready;
 }
 static int wh_shellui_resolve(void){
@@ -152,14 +159,21 @@ static int wh_shellui_resolve(void){
   return 0;
 }
 static int wh_native_launch(const char* uri){
-  if (wh_shellui_resolve()) return -1;
+  pthread_mutex_lock(&g_launch_mu);
+  if (wh_shellui_resolve()) { pthread_mutex_unlock(&g_launch_mu); return -1; }
   WHLaunchUriParam param = { sizeof(WHLaunchUriParam), 0 };
   if (wh_user_service()) {
     uint32_t user = 0;
-    if (sceUserServiceGetForegroundUser(&user)) { wh_flog("assets", "no foreground user"); return -2; }
+    if (sceUserServiceGetForegroundUser(&user)) {
+      wh_flog("assets", "no foreground user");
+      pthread_mutex_unlock(&g_launch_mu);
+      return -2;
+    }
     param.userId = user;
   }
-  return g_shellui_launch(uri, &param);
+  int rc = g_shellui_launch(uri, &param);
+  pthread_mutex_unlock(&g_launch_mu);
+  return rc;
 }
 /* GET /__launch?uri=<url-encoded URI> -> sceShellUIUtilLaunchByUri(uri). */
 #define WH_URI_MAX 512
@@ -212,10 +226,12 @@ static time_t g_reload_last = 0;
 static time_t g_store_active = 0;
 static void* wh_reload_thread(void* arg){
   const char* why = (const char*)arg;
+  /* Brief settle after PT_DETACH / hook swap before sending ShellUI nav URIs. */
+  usleep(800000);
   int r1 = wh_native_launch("pshomeui:navigateToHome?spaceId=media");
-  usleep(700000);
+  usleep(900000);
   int r2 = wh_native_launch("pscontrolcenter:main");
-  usleep(700000);
+  usleep(900000);
   int r3 = wh_native_launch("pshomeui:navigateToHome?titleId=NPXS40063");
   wh_flog("assets", "hub reload (%s): rc=%d,%d,%d", why ? why : "?", r1, r2, r3);
   g_reloading = 0;
@@ -223,12 +239,16 @@ static void* wh_reload_thread(void* arg){
 }
 static int wh_reload_hub_async(const char* why){
   time_t now = time(0);
-  if (g_reloading || (now - g_reload_last) < 4) return -1;
-  if (wh_shellui_resolve()) return -2;
-  if (wh_user_service()) {
+  if (g_reloading || (now - g_reload_last) < 5) return -1;
+  pthread_mutex_lock(&g_launch_mu);
+  int res_bad = wh_shellui_resolve();
+  int user_bad = 0;
+  if (!res_bad && wh_user_service()) {
     uint32_t user = 0;
-    if (sceUserServiceGetForegroundUser(&user)) return -2;
+    if (sceUserServiceGetForegroundUser(&user)) user_bad = 1;
   }
+  pthread_mutex_unlock(&g_launch_mu);
+  if (res_bad || user_bad) return -2;
   g_reloading = 1;
   g_reload_last = now;
   pthread_attr_t attr; pthread_attr_init(&attr);
@@ -680,11 +700,12 @@ static void wh_store_file(int c, char* q, const char* body, size_t blen){
   if (!wh_name_ok(id, strlen(id)) || !name_ok) {
     wh_reply_json(c, 400, "{\"ok\":false,\"error\":\"bad id or filename\"}"); return;
   }
-  char dir[256], fp[320];
+  char dir[256], fp[320], tp[340];
   snprintf(dir, sizeof dir, "%s/%s", WH_WIDGETS_DIR, id);
   mkdir(dir, 0755);
   snprintf(fp, sizeof fp, "%s/%s", dir, name);
-  int fd = open(fp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
+  snprintf(tp, sizeof tp, "%s.tmp", fp);
+  int fd = open(tp, O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW, 0644);
   if (fd < 0) { wh_reply_json(c, 502, "{\"ok\":false,\"error\":\"open failed\"}"); return; }
   size_t off = 0; int ok = 1;
   while (off < blen) {
@@ -692,8 +713,12 @@ static void wh_store_file(int c, char* q, const char* body, size_t blen){
     if (w <= 0) { ok = 0; break; }
     off += (size_t)w;
   }
-  close(fd);
-  if (!ok) { wh_reply_json(c, 502, "{\"ok\":false,\"error\":\"write failed\"}"); return; }
+  if (close(fd) != 0) ok = 0;
+  if (!ok || rename(tp, fp) != 0) {
+    unlink(tp);
+    wh_reply_json(c, 502, "{\"ok\":false,\"error\":\"write failed\"}");
+    return;
+  }
   wh_flog("assets", "store: wrote %s/%s (%zuB)", id, name, blen);
   wh_reply_json(c, 200, "{\"ok\":true}");
 }
@@ -834,6 +859,7 @@ static void wh_asset_conn(int c, int is_local){
   if (!strcmp(path, "__stats") || !strncmp(path, "__stats?", 8)) { wh_stats_action(c); return; }
   if (!strcmp(path, "__game") || !strncmp(path, "__game?", 7)) { char j[460]; wh_game_json(j, sizeof j); wh_reply_json(c, 200, j); return; }
   if (!strcmp(path, "__playtime") || !strncmp(path, "__playtime?", 11)) {
+    if (strstr(path, "refresh=1")) wh_playtime_invalidate();
     char* j = (char*)malloc(6144);
     if (!j) { wh_reply(c, "500 Internal Server Error"); return; }
     wh_playtime_json(j, 6144); wh_reply_json(c, 200, j); free(j); return;
@@ -865,7 +891,7 @@ static void wh_asset_conn(int c, int is_local){
     char fp[384] = ""; const char* mime = 0;
     if (endp != s && (*endp == 0 || *endp == '?') && idx >= 0 && idx < 64 &&
         wh_capture_lookup((int)idx, fp, sizeof fp, &mime)) {
-      wh_send_image_file(c, fp, mime, 24 * 1024 * 1024, 60);
+      wh_send_image_file(c, fp, mime, 6 * 1024 * 1024, 60);
     } else {
       wh_reply(c, "404 Not Found");
     }
@@ -924,7 +950,7 @@ int wh_asset_open(unsigned* gen, const char** why){
   *gen = my;
   int bound = 0;
   for (int t = 0; t < 30 && !bound; t++) {   /* ~6 s for it to notice (it polls 1/s) */
-    if (!bind(s, (struct sockaddr*)&a, sizeof a) && !listen(s, 8)) bound = 1;
+    if (!bind(s, (struct sockaddr*)&a, sizeof a) && !listen(s, 64)) bound = 1;
     else usleep(200000);
   }
   if (!bound) {
@@ -987,69 +1013,69 @@ void wh_asset_loop(int s, unsigned my, pid_t shell, struct wh_bridge* br, int au
       if (rrc == 0 || rrc < -1) pending_reload = 0;   /* started or non-cooldown failure */
     }
     uint64_t t = wh_now_ms();
-    if (t >= next_sample) {
-      wh_game_tick();                         /* keep active game session timer accurate in background */
-      if (paused) next_sample = t + WH_SAMPLE_MS;
-    }
-    if (!paused && t >= next_sample) {       /* ~1 Hz by deadline, not by iterations */
+    int periodic_tick = (t >= next_sample);
+    if (periodic_tick) {
       next_sample = t + WH_SAMPLE_MS;
-      /* A hub build no delta covered was just loaded (stock): once a delta for it
-       * is built here, reinstall with it and reload the hub so it takes the bridge. */
-      if (wh_hubauto_poll(shell, br)) {
-        int rl = 0, rr = wh_install_once(shell, br, &rl, my);
-        if (rr == 0) {
-          applied = candidate = wh_prelude_sig; candidate_since = 0; attempts = 0;
-          wh_flog("hubpatch", "Welcome Hub patched on this console v%s; reloading hub", WH_VERSION);
-          if (wh_reload_hub_async("hub-patched") == -1) pending_reload = "hub-patched";
-        } else if (rr != WH_RC_SUPERSEDED) {
-          notify("WHBridge: hub patched, reinstall failed (rc=%d)\nSend the payload again", rr);
-        }
-        next_sample = wh_now_ms() + WH_SAMPLE_MS;
-      }
-      uint64_t sig = wh_widget_fingerprint();
-      if (sig && sig != applied) {
-        if (sig != candidate) { candidate = sig; candidate_since = t; }   /* changed: restart the window */
-        else if (t - candidate_since >= WH_STABLE_MS) {
-          candidate_since = t;               /* a retry waits another full window */
-          wh_flog("assets", "widget sources stable for %us (sig %016llx); refreshing prelude in place",
-                  (unsigned)(WH_STABLE_MS / 1000u), (unsigned long long)candidate);
-          int rr = wh_refresh_in_place(shell, br, my);
+      wh_game_tick();                         /* keep active game session timer accurate in background */
+      if (!paused) {
+        /* A hub build no delta covered was just loaded (stock): once a delta for it
+         * is built here, reinstall with it and reload the hub so it takes the bridge. */
+        if (wh_hubauto_poll(shell, br)) {
+          int rl = 0, rr = wh_install_once(shell, br, &rl, my);
           if (rr == 0) {
-            applied = candidate = wh_prelude_sig; attempts = 0;
-            if (g_store_active && (time(0) - g_store_active) < WH_STORE_QUIET_S) {
-              wh_flog("assets", "in-place refresh ready (auto-reload paused while Widget Store is active)");
-            } else if (wh_reload_hub_async("widget-refresh") == -1) {
-              pending_reload = "widget-refresh";
-            }
+            applied = candidate = wh_prelude_sig; candidate_since = 0; attempts = 0;
+            wh_flog("hubpatch", "Welcome Hub patched on this console v%s; reloading hub", WH_VERSION);
+            if (wh_reload_hub_async("hub-patched") == -1) pending_reload = "hub-patched";
+          } else if (rr != WH_RC_SUPERSEDED) {
+            notify("WHBridge: hub patched, reinstall failed (rc=%d)\nSend the payload again", rr);
           }
-          else if (++attempts >= 3) {
-            wh_flog("assets", "in-place refresh failed 3x (rc=%d); waiting for the next change", rr);
-            applied = candidate = wh_prelude_sig; attempts = 0;
-          } else wh_flog("assets", "in-place refresh failed rc=%d; will retry", rr);
+          next_sample = wh_now_ms() + WH_SAMPLE_MS;
         }
-      } else { candidate = applied; candidate_since = 0; }
-    }
-    pid_t np = find_pid("SceShellUI");
-    if (np > 0 && np != shell) {             /* ShellUI respawned: our hook is gone with it */
-      time_t now = time(0);
-      int deliberate = wh_kill_recent(now);
-      wh_flog("installer", "SceShellUI pid %d -> %d%s", (int)shell, (int)np, deliberate ? " (restarted by wh_kill)" : "");
-      shell = np;
-      wh_cave_addr = 0;                      /* that cave died with the old ShellUI */
-      applied = candidate = wh_prelude_sig; candidate_since = 0; attempts = 0;
-      if (!paused && !deliberate && now - installed_at < WH_CRASH_WINDOW_S) {
-        paused = 1;
-        wh_flog("installer", "crash-loop guard: ShellUI restarted %ds after our install; not reinstalling "
-                "(send the payload again to retry)", (int)(now - installed_at));
-        notify("WHBridge: ShellUI restarted right after install\nWidgets paused to keep the console stable\nDetails: " WH_WIDGETS_DIR "/wh.log");
+        uint64_t sig = wh_widget_fingerprint();
+        if (sig && sig != applied) {
+          if (sig != candidate) { candidate = sig; candidate_since = t; }   /* changed: restart the window */
+          else if (t - candidate_since >= WH_STABLE_MS) {
+            candidate_since = t;               /* a retry waits another full window */
+            wh_flog("assets", "widget sources stable for %us (sig %016llx); refreshing prelude in place",
+                    (unsigned)(WH_STABLE_MS / 1000u), (unsigned long long)candidate);
+            int rr = wh_refresh_in_place(shell, br, my);
+            if (rr == 0) {
+              applied = candidate = wh_prelude_sig; attempts = 0;
+              if (g_store_active && (time(0) - g_store_active) < WH_STORE_QUIET_S) {
+                wh_flog("assets", "in-place refresh ready (auto-reload paused while Widget Store is active)");
+              } else if (wh_reload_hub_async("widget-refresh") == -1) {
+                pending_reload = "widget-refresh";
+              }
+            }
+            else if (++attempts >= 3) {
+              wh_flog("assets", "in-place refresh failed 3x (rc=%d); waiting for the next change", rr);
+              applied = candidate = wh_prelude_sig; attempts = 0;
+            } else wh_flog("assets", "in-place refresh failed rc=%d; will retry", rr);
+          }
+        } else { candidate = applied; candidate_since = 0; }
       }
-      if (paused) { wh_flog("installer", "reinstall skipped (crash-loop guard)"); continue; }
-      wh_flog("installer", "reinstalling into SceShellUI pid %d", (int)np);
-      int rr = wh_rehook(np, my, br);
-      if (rr < 0) { wh_flog("assets", "server gen %u handed over to a newer install, exiting", my); close(s); _exit(0); }
-      if (rr == 0) { installed_at = time(0); wh_flog("installer", "reinstalled into SceShellUI pid %d", (int)np); }
-      else { wh_flog("installer", "reinstall into pid %d failed rc=%d", (int)np, rr); notify("WHBridge: ShellUI restarted, reinstall failed (rc=%d)", rr); }
-      continue;
+      pid_t np = find_pid("SceShellUI");
+      if (np > 0 && np != shell) {             /* ShellUI respawned: our hook is gone with it */
+        time_t now = time(0);
+        int deliberate = wh_kill_recent(now);
+        wh_flog("installer", "SceShellUI pid %d -> %d%s", (int)shell, (int)np, deliberate ? " (restarted by wh_kill)" : "");
+        shell = np;
+        wh_cave_addr = 0;                      /* that cave died with the old ShellUI */
+        applied = candidate = wh_prelude_sig; candidate_since = 0; attempts = 0;
+        if (!paused && !deliberate && now - installed_at < WH_CRASH_WINDOW_S) {
+          paused = 1;
+          wh_flog("installer", "crash-loop guard: ShellUI restarted %ds after our install; not reinstalling "
+                  "(send the payload again to retry)", (int)(now - installed_at));
+          notify("WHBridge: ShellUI restarted right after install\nWidgets paused to keep the console stable\nDetails: " WH_WIDGETS_DIR "/wh.log");
+        }
+        if (paused) { wh_flog("installer", "reinstall skipped (crash-loop guard)"); continue; }
+        wh_flog("installer", "reinstalling into SceShellUI pid %d", (int)np);
+        int rr = wh_rehook(np, my, br);
+        if (rr < 0) { wh_flog("assets", "server gen %u handed over to a newer install, exiting", my); close(s); _exit(0); }
+        if (rr == 0) { installed_at = time(0); wh_flog("installer", "reinstalled into SceShellUI pid %d", (int)np); }
+        else { wh_flog("installer", "reinstall into pid %d failed rc=%d", (int)np, rr); notify("WHBridge: ShellUI restarted, reinstall failed (rc=%d)", rr); }
+        continue;
+      }
     }
     if (pr <= 0) continue;
     struct sockaddr_in peer; socklen_t plen = sizeof peer;

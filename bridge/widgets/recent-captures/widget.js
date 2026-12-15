@@ -1,4 +1,4 @@
-// recent-captures v1.1.0 - Local PS5 screenshot photo frame powered by
+// recent-captures v1.2.0 - Local PS5 screenshot photo frame powered by
 // /__captures and /__capture/<idx>. Full-bleed cover image with dark scrim,
 // game title from sibling .dat/appmeta, L1/R1 slideshow, and X to open a
 // built-in full-screen screenshot viewer (plus Triangle for the game's Hub).
@@ -59,9 +59,10 @@
     var is = React.useState(0), idx = is[0], setIdx = is[1];
     var ps = React.useState(false), paused = ps[0], setPaused = ps[1];
     var st = React.useState(false), settled = st[0], setSettled = st[1];
+    var lastStepRef = React.useRef(0);
 
     React.useEffect(function () {
-      var t = setTimeout(function () { setSettled(true); }, 1000);
+      var t = setTimeout(function () { setSettled(true); }, 1200);
       return function () { clearTimeout(t); };
     }, []);
 
@@ -98,6 +99,9 @@
 
     function step(dir) {
       if (count < 2) return false;
+      var now = Date.now();
+      if (now - lastStepRef.current < 350) return;
+      lastStepRef.current = now;
       setIdx(function (cur) { return (cur + dir + count) % count; });
       wh.playSound('move');
     }
@@ -129,7 +133,7 @@
     var cfg = props.config || {};
     var W = (props && props.width) || 504;
     var H = (props && props.height) || 328;
-    var canImg = settled && !props.editing && !!Image && !!cur;
+    var canImg = settled && hubVisible && !props.editing && !!Image && !!cur;
     var badge = count > 0 ? ((idx % count) + 1 + ' / ' + count + (paused ? ' (Paused)' : '')) : null;
 
     var layers = [];
@@ -179,11 +183,21 @@
     var params = props.params || {};
     var caps = Array.isArray(params.captures) ? params.captures : [];
     var is = React.useState(params.index || 0), pos = is[0], setPos = is[1];
+    var ps = React.useState(false), ready = ps[0], setReady = ps[1];
+    var lastMoveRef = React.useRef(0);
     var count = caps.length;
     var cur = count ? caps[((pos % count) + count) % count] : null;
 
+    React.useEffect(function () {
+      var t = setTimeout(function () { setReady(true); }, 350);
+      return function () { clearTimeout(t); };
+    }, []);
+
     function move(dir) {
       if (count < 2) return;
+      var now = Date.now();
+      if (now - lastMoveRef.current < 300) return;
+      lastMoveRef.current = now;
       setPos(function (p) { return (p + dir + count) % count; });
       wh.playSound('move');
     }
@@ -220,9 +234,9 @@
       onRKeyDown: function () { move(1); return false; },
       onTriangleKeyDown: openHub
     },
-      cur && Image
-        ? ce(Image, { source: { uri: cur.url }, resizeMode: 'contain', style: styles.pageImg })
-        : ce(Label, { style: styles.empty }, 'No screenshot to display.'),
+      cur && ready && Image
+        ? ce(Image, { key: 'full', source: { uri: cur.url }, resizeMode: 'contain', style: styles.pageImg })
+        : ce(Label, { style: styles.empty }, cur ? 'Loading screenshot...' : 'No screenshot to display.'),
       cur
         ? ce(View, { style: styles.pageBar },
             ce(View, { style: { flex: 1, marginRight: 24 } },

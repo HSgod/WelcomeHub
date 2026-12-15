@@ -33,7 +33,8 @@ void wh_flog(const char *tag, const char *fmt, ...);
 #endif
 
 #define MAX_CAPTURES     24
-#define MAX_IMG_BYTES    (24 * 1024 * 1024)
+#define MAX_IMG_BYTES    (6 * 1024 * 1024)
+#define MAX_SCAN_ENTRIES 1000
 #define DAT_NAME_OFFSET  0x44
 
 typedef struct {
@@ -101,6 +102,7 @@ typedef struct {
 	cap_item_t items[MAX_CAPTURES];
 	int count;
 	int total_seen;
+	int visited;
 } scan_ctx_t;
 
 static void insert_newest(scan_ctx_t *ctx, const cap_item_t *cand) {
@@ -121,12 +123,13 @@ static void insert_newest(scan_ctx_t *ctx, const cap_item_t *cand) {
 }
 
 static void walk_dir(const char *dir_path, const char *cur_tid, int depth, scan_ctx_t *ctx) {
-	if(depth > 6) return;
+	if(depth > 6 || ctx->visited >= MAX_SCAN_ENTRIES) return;
 	DIR *d = opendir(dir_path);
 	if(!d) return;
 
 	struct dirent *e;
 	while((e = readdir(d)) != NULL) {
+		if(++ctx->visited > MAX_SCAN_ENTRIES) break;
 		const char *nm = e->d_name;
 		if(nm[0] == '.') continue;
 		char full[384];
@@ -161,7 +164,7 @@ static void walk_dir(const char *dir_path, const char *cur_tid, int depth, scan_
 
 static void refresh_captures(void) {
 	time_t now = time(0);
-	if(g_scanned_at && now - g_scanned_at < 30) return;
+	if(g_scanned_at && now - g_scanned_at < 120) return;
 
 	scan_ctx_t *ctx = (scan_ctx_t *)calloc(1, sizeof(scan_ctx_t));
 	if(!ctx) return;
@@ -196,20 +199,21 @@ int wh_capture_lookup(int idx, char *path_out, size_t path_cap, const char **mim
 }
 
 void wh_captures_json(char *out, size_t cap) {
+	if(!out || cap < 64) return;
 	refresh_captures();
-	char buf[8192];
-	size_t o = (size_t)snprintf(buf, sizeof buf, "{\"ok\":true,\"count\":%d,\"captures\":[", g_ncaps);
-	for(int i = 0; i < g_ncaps && o + 240 < sizeof buf; i++) {
+	size_t o = (size_t)snprintf(out, cap, "{\"ok\":true,\"count\":%d,\"captures\":[", g_ncaps);
+	if(o >= cap) { out[cap - 1] = '\0'; return; }
+	for(int i = 0; i < g_ncaps && o + 240 < cap; i++) {
 		char esc[160], date[16] = "";
 		json_escape(esc, sizeof esc, g_caps[i].game);
 		struct tm tmv;
 		if(localtime_r(&g_caps[i].mtime, &tmv)) {
 			snprintf(date, sizeof date, "%04d-%02d-%02d", tmv.tm_year + 1900, tmv.tm_mon + 1, tmv.tm_mday);
 		}
-		o += (size_t)snprintf(buf + o, sizeof buf - o,
+		o += (size_t)snprintf(out + o, cap - o,
 			"%s{\"idx\":%d,\"tid\":\"%s\",\"game\":\"%s\",\"date\":\"%s\",\"url\":\"http://127.0.0.1:8098/__capture/%d\"}",
 			i ? "," : "", i, g_caps[i].tid, esc, date, i);
 	}
-	snprintf(buf + o, sizeof buf - o, "]}");
-	snprintf(out, cap, "%s", buf);
+	if(o + 3 <= cap) snprintf(out + o, cap - o, "]}");
+	else out[cap - 1] = '\0';
 }

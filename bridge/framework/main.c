@@ -74,7 +74,16 @@ static pid_t wh_reload_shellui(pid_t old_pid) {
   for (int i = 0; i < 60; i++) {
     usleep(250000);
     pid_t npid = find_pid("SceShellUI");
-    if (npid > 0 && npid != old_pid) { sleep(2); return npid; }
+    if (npid > 0 && npid != old_pid) {
+      /* Wait for libhermes to map + ShellUI to settle before PT_ATTACH. */
+      uint32_t h = 0;
+      for (int w = 0; w < 100; w++) {
+        if (!kernel_dynlib_handle(npid, "libhermes-0.11.sprx", &h)) break;
+        usleep(100000);
+      }
+      sleep(3);
+      return npid;
+    }
   }
   return -1;
 }

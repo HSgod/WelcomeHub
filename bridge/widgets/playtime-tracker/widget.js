@@ -1,4 +1,4 @@
-// playtime-tracker v2.0.0 - PS5 & PS4 playtime history (sl2_log.db + local
+// playtime-tracker v2.1.0 - PS5 & PS4 playtime history (sl2_log.db + local
 // daemon tracker) with live current-game session duration and cover thumbnails.
 (function (wh) {
   var React = wh.React;
@@ -58,15 +58,15 @@
 
     var st = React.useState(false), settled = st[0], setSettled = st[1];
     React.useEffect(function () {
-      var t = setTimeout(function () { setSettled(true); }, 900);
+      var t = setTimeout(function () { setSettled(true); }, 1200);
       return function () { clearTimeout(t); };
     }, []);
 
     React.useEffect(function () {
       if (!hubVisible) return;
       var live = true;
-      function load() {
-        fetch(PLAYTIME_URL)
+      function load(force) {
+        fetch(force ? (PLAYTIME_URL + '?refresh=1') : PLAYTIME_URL)
           .then(function (r) { return r.json(); })
           .then(function (d) {
             if (!live) return;
@@ -75,8 +75,8 @@
           })
           .catch(function (e) { if (live) setErr((e && e.message) || 'Payload unreachable'); });
       }
-      load();
-      var id = setInterval(load, POLL_MS);
+      load(nonce > 0);
+      var id = setInterval(function () { load(false); }, POLL_MS);
       return function () { live = false; clearInterval(id); };
     }, [hubVisible, nonce]);
 
@@ -89,7 +89,7 @@
     var W = (props && props.width) || 504;
     var H = (props && props.height) || 328;
     var compact = H < 250;
-    var canImages = settled && !props.editing && !!Image && showIcons && !compact;
+    var canImages = settled && hubVisible && !props.editing && !!Image && showIcons && !compact;
 
     var running = data && data.running ? data.running : null;
     var games = (data && Array.isArray(data.games)) ? data.games.slice() : [];
@@ -108,7 +108,8 @@
     var headerH = 44 + (running ? 40 : 0);
     var bottomPad = props.focused ? 44 : 12;
     var maxRows = Math.max(1, Math.floor((H - 32 - headerH - bottomPad) / rowH));
-    var pager = wh.usePages ? wh.usePages(games.length, maxRows, { interval: 7000 }) : null;
+    // Manual L1/R1 paging only (interval: 0) so cover Images are never auto-unmounted mid-load.
+    var pager = wh.usePages ? wh.usePages(games.length, maxRows, { interval: 0 }) : null;
     var from = pager ? pager.first : 0;
     var end = pager ? pager.end : Math.min(games.length, maxRows);
     var visible = games.slice(from, end);
@@ -151,10 +152,10 @@
           ? ('Playing now  +' + formatTime(g.sessionSec))
           : (sessText + (g.last && g.last !== '0000-00-00' ? (sessText ? '  ' : '') + g.last : ''));
         body.push(
-          ce(View, { key: g.id, style: compact ? styles.rowCompact : styles.rowTall },
+          ce(View, { key: 'row-' + i, style: compact ? styles.rowCompact : styles.rowTall },
             ce(Label, { style: styles.rank }, String(rankNum)),
             canImages && g.hasIcon
-              ? ce(Image, { source: { uri: ICON_URL + g.id }, resizeMode: 'cover', style: styles.thumb })
+              ? ce(Image, { key: 'img', source: { uri: ICON_URL + g.id }, resizeMode: 'cover', style: styles.thumb })
               : (!compact && showIcons ? ce(View, { style: styles.thumb }) : null),
             ce(View, { style: styles.nameWrap },
               ce(Label, { style: styles.name, numberOfLines: 1 }, g.name || g.id),
@@ -171,7 +172,7 @@
 
   wh.register(PlaytimeTracker, {
     keyGuide: function (st) {
-      return { square: 'Refresh', options: st.settings ? 'Settings' : null };
+      return { l1: 'Prev', r1: 'Next', square: 'Refresh', options: st.settings ? 'Settings' : null };
     }
   });
 })(globalThis.__wh);

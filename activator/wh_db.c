@@ -243,14 +243,13 @@ static int ensure_contentinfo(sqlite3 *db, char *err, size_t err_sz) {
 	}
 	st = NULL;
 
-	sql = exists
-		? "UPDATE \"tbl_contentinfo\" SET \"titleName\" = 'Welcome', \"installStatus\" = 0, "
-		  "\"dispLocation\" = 147, \"contentStatus\" = 0, \"viewCategory\" = 'game', "
-		  "\"categoryType\" = 67108864, \"localConceptId\" = 'cid:local:" WH_TITLE_ID "' "
-		  "WHERE \"titleId\" = ?1"
-		: "INSERT INTO \"tbl_contentinfo\" (\"titleId\", \"titleName\", \"installStatus\", "
-		  "\"dispLocation\", \"contentStatus\", \"viewCategory\", \"categoryType\", \"localConceptId\") "
-		  "VALUES (?1, 'Welcome', 0, 147, 0, 'game', 67108864, 'cid:local:" WH_TITLE_ID "')";
+	if(exists) {
+		return 0;
+	}
+
+	sql = "INSERT INTO \"tbl_contentinfo\" (\"titleId\", \"titleName\", \"installStatus\", "
+	      "\"dispLocation\", \"contentStatus\", \"viewCategory\", \"categoryType\", \"localConceptId\") "
+	      "VALUES (?1, 'Welcome', 0, 147, 0, 'game', 67108864, 'cid:local:" WH_TITLE_ID "')";
 
 	rc = sqlite3_prepare_v2(db, sql, -1, &st, NULL);
 	if(rc != SQLITE_OK) { set_sql_err(err, err_sz, "Prepare contentinfo write", db); goto fail; }
@@ -274,6 +273,92 @@ fail:
 	return -1;
 }
 
+static int trigger_exists(sqlite3 *db, const char *name) {
+	sqlite3_stmt *st = NULL;
+	int found = 0;
+	if(sqlite3_prepare_v2(db,
+		"SELECT 1 FROM sqlite_master WHERE type = 'trigger' AND name = ?1 LIMIT 1",
+		-1, &st, NULL) != SQLITE_OK) return 0;
+	if(sqlite3_bind_text(st, 1, name, -1, SQLITE_STATIC) == SQLITE_OK &&
+	   sqlite3_step(st) == SQLITE_ROW) {
+		found = 1;
+	}
+	sqlite3_finalize(st);
+	return found;
+}
+
+/*
+ * Strictly lock-free read-only check (?immutable=1) so subsequent runs of
+ * WelcomeHub.elf never open live app.db READWRITE, never take a write lock
+ * against SceShellUI, and never create root-owned -wal/-shm/-journal files.
+ */
+static int wh_db_is_already_ready(const char *db_path) {
+	char uri[320];
+	sqlite3 *db = NULL;
+	sqlite3_stmt *tbl_st = NULL;
+	int targets = 0, ready = 0;
+
+	snprintf(uri, sizeof uri, "file:%s?immutable=1", db_path);
+	if(sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX, NULL) != SQLITE_OK) {
+		if(db) sqlite3_close(db);
+		return 0;
+	}
+
+	if(sqlite3_prepare_v2(db,
+		"SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'tbl_iconinfo_*'",
+		-1, &tbl_st, NULL) != SQLITE_OK) {
+		sqlite3_close(db);
+		return 0;
+	}
+
+	int ok = 1;
+	while(sqlite3_step(tbl_st) == SQLITE_ROW) {
+		const unsigned char *tbl = sqlite3_column_text(tbl_st, 0);
+		int has_cols = 0;
+		char dummy[64];
+		if(!tbl) continue;
+		if(table_has_columns(db, (const char *)tbl, &has_cols, dummy, sizeof dummy) != 0) { ok = 0; break; }
+		if(!has_cols) continue;
+
+		char *sql = sqlite3_mprintf("SELECT \"visible\" FROM \"%w\" WHERE \"titleId\" = '" WH_TITLE_ID "'", tbl);
+		if(!sql) { ok = 0; break; }
+		sqlite3_stmt *st = NULL;
+		if(sqlite3_prepare_v2(db, sql, -1, &st, NULL) != SQLITE_OK) {
+			sqlite3_free(sql); ok = 0; break;
+		}
+		sqlite3_free(sql);
+		int rc = sqlite3_step(st);
+		if(rc == SQLITE_ROW) {
+			int vis = sqlite3_column_int(st, 0);
+			sqlite3_finalize(st);
+			targets++;
+			if(vis == 0) { ok = 0; break; }
+
+			char t_upd[160], t_ins[160];
+			snprintf(t_upd, sizeof t_upd, "trg_wh_keep_visible_upd_%s", (const char *)tbl);
+			snprintf(t_ins, sizeof t_ins, "trg_wh_keep_visible_ins_%s", (const char *)tbl);
+			if(!trigger_exists(db, t_upd) || !trigger_exists(db, t_ins)) { ok = 0; break; }
+		} else {
+			sqlite3_finalize(st);
+			if(rc != SQLITE_DONE) { ok = 0; break; }
+		}
+	}
+	sqlite3_finalize(tbl_st);
+
+	if(ok && targets > 0) {
+		sqlite3_stmt *cst = NULL;
+		if(sqlite3_prepare_v2(db,
+			"SELECT 1 FROM \"tbl_contentinfo\" WHERE \"titleId\" = '" WH_TITLE_ID "' LIMIT 1",
+			-1, &cst, NULL) == SQLITE_OK) {
+			if(sqlite3_step(cst) == SQLITE_ROW) ready = 1;
+			sqlite3_finalize(cst);
+		}
+	}
+
+	sqlite3_close(db);
+	return ready;
+}
+
 int wh_db_ensure(const char *db_path, const char *backup_path, uint32_t fw,
                  int *was_updated, char *err, size_t err_sz) {
 	sqlite3 *db = NULL;
@@ -288,6 +373,12 @@ int wh_db_ensure(const char *db_path, const char *backup_path, uint32_t fw,
 	if(fw < WH_MIN_FW) {
 		snprintf(err, err_sz, "Firmware 10.00+ required for Welcome Hub.");
 		return -1;
+	}
+
+	/* Fast lock-free check: if Welcome Hub is already visible with triggers &
+	 * tbl_contentinfo intact, do NOT open live app.db for writing at all. */
+	if(wh_db_is_already_ready(db_path)) {
+		return 0;
 	}
 
 	/* Best-effort one-time backup (EEXIST means backup is already present). */
@@ -336,6 +427,7 @@ int wh_db_ensure(const char *db_path, const char *backup_path, uint32_t fw,
 		goto fail;
 	}
 	tx = 0;
+	(void)sqlite3_exec(db, "PRAGMA wal_checkpoint(PASSIVE)", NULL, NULL, NULL);
 	sqlite3_close(db);
 	if(was_updated) *was_updated = updated > 0;
 	return 0;
@@ -356,13 +448,14 @@ int wh_db_get_visible(const char *db_path, int *visible, char *err, size_t err_s
 	*visible = 0;
 	if(err && err_sz) err[0] = '\0';
 
-	rc = sqlite3_open_v2(db_path, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, NULL);
+	char uri[320];
+	snprintf(uri, sizeof uri, "file:%s?immutable=1", db_path);
+	rc = sqlite3_open_v2(uri, &db, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX, NULL);
 	if(rc != SQLITE_OK) {
 		if(db) { set_sql_err(err, err_sz, "Open app.db", db); sqlite3_close(db); }
 		else snprintf(err, err_sz, "Open app.db failed (%d).", rc);
 		return -1;
 	}
-	sqlite3_busy_timeout(db, 5000);
 
 	rc = sqlite3_prepare_v2(db,
 		"SELECT name FROM sqlite_master WHERE type = 'table' AND name GLOB 'tbl_iconinfo_*' ORDER BY name",

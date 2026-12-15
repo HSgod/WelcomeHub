@@ -69,17 +69,15 @@ static void json_escape(char *out, size_t cap, const char *in) {
 	out[o] = '\0';
 }
 
+/*
+ * Always open live PS5 system databases with ?immutable=1 so our root payload
+ * never acquires POSIX locks or creates/mmaps -shm files against SceShellUI.
+ */
 static int open_ro(const char *path, sqlite3 **db_out) {
 	*db_out = NULL;
-	if(sqlite3_open_v2(path, db_out, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, NULL) == SQLITE_OK) {
-		sqlite3_busy_timeout(*db_out, 1500);
-		return 0;
-	}
-	if(*db_out) { sqlite3_close(*db_out); *db_out = NULL; }
 	char uri[320];
 	snprintf(uri, sizeof uri, "file:%s?immutable=1", path);
 	if(sqlite3_open_v2(uri, db_out, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX, NULL) == SQLITE_OK) {
-		sqlite3_busy_timeout(*db_out, 1500);
 		return 0;
 	}
 	if(*db_out) { sqlite3_close(*db_out); *db_out = NULL; }
@@ -238,7 +236,7 @@ void wh_games_json(char *out, size_t cap) {
 	static char cached[12288];
 	time_t now = time(0);
 
-	if(cached[0] && now - cached_at < 30) {
+	if(cached[0] && now - cached_at < 300) {
 		snprintf(out, cap, "%s", cached);
 		return;
 	}

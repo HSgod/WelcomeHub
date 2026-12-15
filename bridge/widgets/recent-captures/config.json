@@ -5,7 +5,7 @@
   "glyph": "glyph.png",
   "iconFallback": "app_media_gallery",
   "size": 2,
-  "version": "1.1.0",
+  "version": "1.2.0",
   "settings": [
     {
       "id": "interval",

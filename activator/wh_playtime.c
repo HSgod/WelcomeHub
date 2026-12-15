@@ -147,20 +147,16 @@ static void json_escape(char *out, size_t cap, const char *in) {
 	out[o] = '\0';
 }
 
-static int open_ro_db(const char *path, int immutable, sqlite3 **db_out) {
+/*
+ * Always open live PS5 system databases (?immutable=1) strictly read-only with
+ * zero POSIX locks and zero -shm/-wal creation so our root payload can never
+ * collide with SceShellUI or SceSystemLogger2.
+ */
+static int open_ro_db(const char *path, sqlite3 **db_out) {
 	*db_out = NULL;
-	if(!immutable) {
-		if(sqlite3_open_v2(path, db_out, SQLITE_OPEN_READONLY | SQLITE_OPEN_FULLMUTEX, NULL) == SQLITE_OK) {
-			sqlite3_busy_timeout(*db_out, 1500);
-			return 0;
-		}
-		if(*db_out) { sqlite3_close(*db_out); *db_out = NULL; }
-		return -1;
-	}
 	char uri[320];
 	snprintf(uri, sizeof uri, "file:%s?immutable=1", path);
 	if(sqlite3_open_v2(uri, db_out, SQLITE_OPEN_READONLY | SQLITE_OPEN_URI | SQLITE_OPEN_FULLMUTEX, NULL) == SQLITE_OK) {
-		sqlite3_busy_timeout(*db_out, 1500);
 		return 0;
 	}
 	if(*db_out) { sqlite3_close(*db_out); *db_out = NULL; }
@@ -328,10 +324,7 @@ static void resolve_titles(pt_game_t *games, int n) {
 
 	if(access(APPINFO_DB_PATH, R_OK) == 0) {
 		sqlite3 *db = NULL;
-		if(open_ro_db(APPINFO_DB_PATH, 0, &db) != 0) {
-			open_ro_db(APPINFO_DB_PATH, 1, &db);
-		}
-		if(db) {
+		if(open_ro_db(APPINFO_DB_PATH, &db) == 0 && db) {
 			sqlite3_stmt *st = NULL;
 			if(sqlite3_prepare_v2(db,
 				"SELECT val FROM tbl_appinfo WHERE titleId = ?1 AND key = 'TITLE' LIMIT 1",
@@ -392,15 +385,14 @@ static void refresh_snapshot(uint32_t uid) {
 
 	if(access(SL2_DB_PATH, R_OK) == 0) {
 		sqlite3 *db = NULL;
-		for(int imm = 0; imm <= 1; imm++) {
-			if(open_ro_db(SL2_DB_PATH, imm, &db) != 0) continue;
+		if(open_ro_db(SL2_DB_PATH, &db) == 0 && db) {
 			int rc = query_sl2(db, uid, uid != 0, games, &ng, &sl2_rows, &sl2_matched);
 			if(rc == SQLITE_OK && sl2_matched == 0 && sl2_rows > 0 && uid != 0) {
 				/* User ID format in log_header did not match; retry without UID filter. */
 				rc = query_sl2(db, 0, 0, games, &ng, &sl2_rows, &sl2_matched);
 			}
 			sqlite3_close(db);
-			if(rc == SQLITE_OK) { sl2_mode = imm ? 2 : 1; break; }
+			if(rc == SQLITE_OK) sl2_mode = 2;
 		}
 	}
 
@@ -463,7 +455,7 @@ static void ensure_snapshot(void) {
 	int64_t live_sec = 0, flushed_sec = 0;
 	int is_running = wh_game_current(run_tid, run_name, &live_sec, &flushed_sec);
 
-	if(!g_cache_dirty && uid == g_cached_uid && now - g_cached_at < 15) {
+	if(!g_cache_dirty && uid == g_cached_uid && now - g_cached_at < 600) {
 		if(is_running && run_tid[0]) {
 			for(int i = 0; i < g_nsnap; i++) {
 				if(strcmp(g_snap[i].tid, run_tid) == 0) {
@@ -496,9 +488,9 @@ int64_t wh_playtime_lookup_sec(const char *tid) {
 }
 
 void wh_playtime_json(char *out, size_t cap) {
+	if(!out || cap < 64) return;
 	ensure_snapshot();
 
-	char buf[6144];
 	int64_t total_all = 0;
 	int active_idx = -1;
 	for(int i = 0; i < g_nsnap; i++) {
@@ -506,14 +498,15 @@ void wh_playtime_json(char *out, size_t cap) {
 		if(g_snap[i].active) active_idx = i;
 	}
 
-	size_t o = (size_t)snprintf(buf, sizeof buf,
+	size_t o = (size_t)snprintf(out, cap,
 		"{\"ok\":true,\"totalSec\":%lld,\"count\":%d,",
 		(long long)total_all, g_nsnap);
+	if(o >= cap) { out[cap - 1] = '\0'; return; }
 
 	if(active_idx >= 0) {
 		char esc[160];
 		json_escape(esc, sizeof esc, g_snap[active_idx].name);
-		o += (size_t)snprintf(buf + o, sizeof buf - o,
+		o += (size_t)snprintf(out + o, cap - o,
 			"\"running\":{\"id\":\"%s\",\"name\":\"%s\",\"sessionSec\":%lld,\"totalSec\":%lld,\"sessions\":%d,\"hasIcon\":%s},",
 			g_snap[active_idx].tid, esc,
 			(long long)g_snap[active_idx].live_sec,
@@ -521,15 +514,16 @@ void wh_playtime_json(char *out, size_t cap) {
 			g_snap[active_idx].sessions,
 			g_snap[active_idx].has_icon ? "true" : "false");
 	} else {
-		o += (size_t)snprintf(buf + o, sizeof buf - o, "\"running\":null,");
+		o += (size_t)snprintf(out + o, cap - o, "\"running\":null,");
 	}
+	if(o >= cap) { out[cap - 1] = '\0'; return; }
 
-	o += (size_t)snprintf(buf + o, sizeof buf - o, "\"games\":[");
+	o += (size_t)snprintf(out + o, cap - o, "\"games\":[");
 	int emit = g_nsnap < MAX_RETURNED ? g_nsnap : MAX_RETURNED;
-	for(int i = 0; i < emit && o + 240 < sizeof buf; i++) {
+	for(int i = 0; i < emit && o + 240 < cap; i++) {
 		char esc[160];
 		json_escape(esc, sizeof esc, g_snap[i].name);
-		o += (size_t)snprintf(buf + o, sizeof buf - o,
+		o += (size_t)snprintf(out + o, cap - o,
 			"%s{\"id\":\"%s\",\"name\":\"%s\",\"sec\":%lld,\"sessions\":%d,\"last\":\"%s\",\"active\":%s,\"sessionSec\":%lld,\"hasIcon\":%s}",
 			i ? "," : "", g_snap[i].tid, esc,
 			(long long)g_snap[i].sec, g_snap[i].sessions,
@@ -538,6 +532,6 @@ void wh_playtime_json(char *out, size_t cap) {
 			(long long)g_snap[i].live_sec,
 			g_snap[i].has_icon ? "true" : "false");
 	}
-	snprintf(buf + o, sizeof buf - o, "]}");
-	snprintf(out, cap, "%s", buf);
+	if(o + 3 <= cap) snprintf(out + o, cap - o, "]}");
+	else out[cap - 1] = '\0';
 }

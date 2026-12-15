@@ -1,4 +1,4 @@
-// now-playing v1.0.0 - Spotlight card for the currently running or last played
+// now-playing v1.1.0 - Spotlight card for the currently running or last played
 // PS5/PS4 game: cover art (icon0.png), live session duration, lifetime playtime,
 // and one-click Launch/Resume (X) or Game Hub (Triangle).
 (function (wh) {
@@ -61,7 +61,7 @@
     var st = React.useState(false), settled = st[0], setSettled = st[1];
 
     React.useEffect(function () {
-      var t = setTimeout(function () { setSettled(true); }, 900);
+      var t = setTimeout(function () { setSettled(true); }, 1200);
       return function () { clearTimeout(t); };
     }, []);
 
@@ -149,7 +149,7 @@
     var W = (props && props.width) || 504;
     var H = (props && props.height) || 152;
     var tall = H >= 260;
-    var showImg = settled && !props.editing && !!Image && spotlight && spotlight.hasIcon;
+    var showImg = settled && hubVisible && !props.editing && !!Image && spotlight && spotlight.hasIcon;
     var badge = spotlight ? (spotlight.active ? 'Playing' : 'Last played') : null;
 
     var body = [
@@ -165,7 +165,7 @@
       body.push(
         ce(View, { key: 'hero', style: styles.hero },
           showImg
-            ? ce(Image, { source: { uri: ICON_URL + spotlight.id }, resizeMode: 'cover', style: coverStyle })
+            ? ce(Image, { key: 'cover', source: { uri: ICON_URL + spotlight.id }, resizeMode: 'cover', style: coverStyle })
             : ce(View, { style: coverStyle }),
           ce(View, { style: styles.info },
             ce(Label, { style: tall ? styles.gameTitleLg : styles.gameTitle, numberOfLines: tall ? 2 : 1 },
