@@ -14,6 +14,9 @@
   <a href="LICENSE">
     <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat" alt="GPL-3.0 License" />
   </a>
+  <a href="https://discord.gg/Gv3dtgbc8">
+    <img src="https://img.shields.io/badge/Discord-Join_Server-5865F2?style=flat&logo=discord&logoColor=white" alt="Discord" />
+  </a>
 </p>
 
 <p align="center">
