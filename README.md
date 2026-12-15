@@ -1,65 +1,105 @@
-# WelcomeHub (All-in-One)
+<p align="center">
+  <img src="assets/banner.png" alt="WelcomeHub — PS5 Activator, Custom Widgets & Built-in Store" width="100%" />
+</p>
 
-One single PS5 payload (**`WelcomeHub.elf`**) that:
-* **Unlocks the PS5 Welcome Hub** automatically (no browser popups, no manual clicking),
-* **Stops it from disappearing** after restarts,
-* **Adds custom widgets** (like Console Stats, Playtime Tracker, Weather, and more).
+<p align="center">
+  <a href="https://github.com/HSgod/WelcomeHubActivator/actions/workflows/build.yml">
+    <img src="https://github.com/HSgod/WelcomeHubActivator/actions/workflows/build.yml/badge.svg" alt="Build Status" />
+  </a>
+  <img src="https://img.shields.io/badge/PS5_Firmware-10.00_--_13.60-0070D1?style=flat" alt="PS5 Firmware 10.00 - 13.60" />
+  <img src="https://img.shields.io/badge/Payload-WelcomeHub.elf-111827?style=flat" alt="WelcomeHub.elf" />
+  <a href="LICENSE">
+    <img src="https://img.shields.io/badge/License-GPL--3.0-22C55E?style=flat" alt="GPL-3.0 License" />
+  </a>
+</p>
 
----
-
-## Before You Start
-
-You need a jailbroken PS5 on firmware **10.00 – 13.60** *(older firmwares below 10.00 do not have the Welcome Hub)*.
-
-If your profile is not fake-activated / fake-signed-in yet, you can do it in one click inside the built-in **Account Setup** tab at `http://<YOUR-PS5-IP>:8098` after launching `WelcomeHub.elf`.
-
----
-
-## How to Use
-
-1. **Download `WelcomeHub.elf`** from the latest build in the **Actions** tab (click the latest green run → download **`WelcomeHub`**).
-2. **Add `WelcomeHub.elf` to your jailbreak autostart** (or send it with your Payload Sender).
-3. **Wait a few seconds:**
-   * If your Welcome Hub was turned off, the PS5 menu will refresh once automatically and the Welcome Hub will appear — **no need to sign out or click anything**.
-   * On every next restart, the Welcome Hub stays enabled and your custom widgets load automatically.
+<p align="center">
+  <strong>One all-in-one PS5 payload (<code>WelcomeHub.elf</code>)</strong> that automatically unlocks the Welcome Hub, keeps it permanently enabled across restarts, and adds custom offline &amp; live widgets with a built-in web Store.
+</p>
 
 ---
 
-## How to Add Custom Widgets
+## Features
 
-While `WelcomeHub.elf` is running on your PS5, open this address on your phone or PC (connected to the same Wi-Fi/network):
-
-```text
-http://<YOUR-PS5-IP>:8098
-```
-
-From there you can install widgets with one click, or upload any `.zip` file from the `widgets/` folder included in the download:
-* **Playtime Tracker** — tracks full PS5/PS4 playtime history from `sl2_log.db` + live active session time
-* **Now Playing** — active/last game spotlight with cover art, session & total playtime, and 1-click launch
-* **Game Picker** — picks a random game from your installed PS5/PS4 library and launches it directly
-* **Recent Captures** — live photo frame showing your latest local PS5 screenshots
-* **Upcoming PS Releases** — hottest upcoming PS5/PS4 game releases with live countdowns (no API key needed)
-* **MINI Status Strip** & **Mini Calendar** — compact status pill & offline monthly calendar
-* Plus upstream widgets: **Console Stats**, **Network Info**, **Payload Monitor**, **Payload Launcher**, **Weather**, **Home Assistant**
+- **Automatic Unlock & Permanent Lock** — enables the Welcome Hub in `app.db` with SQLite triggers so it never disappears after reboots (no browser popups, no manual sign-out).
+- **Custom Widgets & On-Console Auto-Patching** — injects custom widgets directly into the PS5 Welcome Hub without modifying system binaries on disk.
+- **Built-in Widget Store (`:8098`)** — install, update, upload `.zip` packages, or remove widgets from your phone or PC browser.
+- **Safe 1-Click Offline Account Setup** — optional fake activation & fake sign-in built into the Store (creates a registry backup first and never overwrites an existing Account ID / saves).
 
 ---
 
-## Troubleshooting
+## Quick Start
 
-* **Welcome Hub says "Can't load - Something went wrong":**
-  Make sure you completed fake account activation & fake sign-in. If it still fails, your PS5 may need a **System Feature Update** *(turn off automatic System Software Updates first so your firmware does not update!)*.
-* **First time opening Welcome Hub with widgets:**
-  The very first time you open the Welcome Hub, you may see a short notification saying it is patching your hub build on the console. This only happens once and is saved for future restarts.
-* **Custom widgets in the PS button menu (Control Center):**
-  Disabled (`Off`) by default so the PS button menu stays stock (including after Rest Mode). If you want your custom widgets accessible there via `L2` / `R2`, enable it in **Welcome Hub → Settings → Control Center**.
-* **Want to undo everything?**
-  A clean backup of your original system database is automatically saved on your PS5 at `/system_data/priv/mms/app.bckdb`.
+> **Requirements:** Jailbroken PS5 on firmware **10.00 – 13.60** *(firmwares below 10.00 do not include the Welcome Hub)*.
+
+1. **Download `WelcomeHub.elf`** from the latest green run in the **[Actions](https://github.com/HSgod/WelcomeHubActivator/actions)** tab → artifact **`WelcomeHub`**.
+2. **Send `WelcomeHub.elf` to your PS5** (or add it to your jailbreak autostart).
+   - If the Welcome Hub was hidden, the PS5 menu refreshes once automatically and it appears right away.
+3. **Open the Widget Store** from any phone or PC on the same Wi-Fi/LAN:
+   ```text
+   http://<YOUR-PS5-IP>:8098
+   ```
+   - *(Optional)* If your offline profile isn't fake-activated / fake-signed-in yet, open the **Account Setup** tab in the Store and click **Fake Activate & Sign-In**.
+
+---
+
+## Widgets
+
+Install any widget with one click from the built-in Widget Store, or drag-and-drop a `.zip` from the `widgets/` folder.
+
+### Community Widgets (`HSgod`)
+
+| Widget | Size | Description |
+|---|---|---|
+| **Playtime Tracker** | `LARGE` | Full PS5/PS4 playtime history from `sl2_log.db` + live active session timer with cover art |
+| **Now Playing** | `DEFAULT` | Active / last played game spotlight with cover, session & total time, and 1-click launch (`X`) |
+| **Game Picker** | `DEFAULT` | Picks a random game from your installed PS5/PS4 library (with filters) and launches it (`X`) |
+| **Recent Captures** | `LARGE` | Live photo frame rotating through your latest local PS5 screenshots with game titles |
+| **Upcoming PS Releases** | `LARGE` | Hottest upcoming PS5 & PS4 releases with live countdowns (no API key, works with Sony DNS blocked) |
+| **MINI Status Strip** | `MINI` | Compact top-bar pill showing console clock, APU temperature, optional fan speed, and free space |
+| **Mini Calendar** | `LARGE` | Clean offline monthly calendar with today highlighted and `L1` / `R1` month browsing |
+
+Also includes the official upstream catalog from **geodox**: *Console Stats*, *Network Info*, *Payload Monitor*, *Payload Launcher*, *Weather*, and *Home Assistant*.
+
+---
+
+## FAQ & Troubleshooting
+
+<details>
+<summary><strong>Welcome Hub says "Can't load — Something went wrong"</strong></summary>
+
+Make sure your profile has completed fake activation & fake sign-in (available in **Account Setup** inside the Widget Store, then sign out and back in once). If it still fails, your PS5 may need a **System Feature Update** *(disable automatic System Software Updates first so your firmware does not update!)*.
+
+</details>
+
+<details>
+<summary><strong>First time opening Welcome Hub shows a patching notification</strong></summary>
+
+On the very first launch with custom widgets, `WelcomeHub.elf` patches your console's exact Welcome Hub bytecode automatically in memory and caches the delta to `/data/wh-widgets/hubs/`. Every future restart loads immediately.
+
+</details>
+
+<details>
+<summary><strong>Can I show custom widgets in the PS button menu (Control Center)?</strong></summary>
+
+This feature is **`Off` by default** so the PS button menu stays stock (including after Rest Mode). If you want access to your widgets there via `L2` / `R2`, enable it in **Welcome Hub → Settings → Control Center**.
+
+</details>
+
+<details>
+<summary><strong>How do I undo everything / restore my original database?</strong></summary>
+
+A clean one-time backup of your original system database is automatically saved at `/system_data/priv/mms/app.bckdb`, and any account registry backups are stored in `/data/wh-widgets/account_backups/`.
+
+</details>
 
 ---
 
 ## Credits
 
-* **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original Welcome Hub activation method.
-* **[geodox](https://github.com/geodox/ps5-wh-widgets)** — custom Welcome Hub widgets framework & Widget Store.
-* **[notmaj0r](https://github.com/notmaj0r/ProsperoMgr)** — offline account activation & PS5 fake sign-in implementation (GPL-3.0).
-* **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK.
+- **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original Welcome Hub activation method.
+- **[geodox](https://github.com/geodox/ps5-wh-widgets)** — Welcome Hub custom widgets framework & base Store.
+- **[notmaj0r](https://github.com/notmaj0r/ProsperoMgr)** — offline account activation & PS5 fake sign-in (GPL-3.0).
+- **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK.
+
+Licensed under **[GPL-3.0](LICENSE)**.
