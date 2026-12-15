@@ -46,6 +46,8 @@ From there you can install widgets with one click, or upload any `.zip` file fro
   Make sure you completed fake account activation & fake sign-in. If it still fails, your PS5 may need a **System Feature Update** *(turn off automatic System Software Updates first so your firmware does not update!)*.
 * **First time opening Welcome Hub with widgets:**
   The very first time you open the Welcome Hub, you may see a short notification saying it is patching your hub build on the console. This only happens once and is saved for future restarts.
+* **Custom widgets in the PS button menu (Control Center):**
+  Disabled (`Off`) by default so the PS button menu stays stock (including after Rest Mode). If you want your custom widgets accessible there via `L2` / `R2`, enable it in **Welcome Hub → Settings → Control Center**.
 * **Want to undo everything?**
   A clean backup of your original system database is automatically saved on your PS5 at `/system_data/priv/mms/app.bckdb`.
 

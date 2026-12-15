@@ -2763,18 +2763,19 @@
   // than 1.5 s; `whctl reload` deletes it before its kill). A ShellUI that starts with
   // open: 1 (the last one died with the panel open) skips the swap once, so a crash
   // cannot repeat right away (a second ShellUI crash soon after reboots the console).
-  // Settings (Welcome Hub Settings > Control Center, hub setting `cc`): 'widgets'
-  // (default) or 'stock' is the view each open starts with. The panel mirrors the
-  // hub's placed custom widgets (hub setting ccWidgets, see __publishCcLayout). Both
-  // are re-read from the payload every 3 s while the Control Center is closed (a
-  // localhost GET), so a change made in the hub applies on the next open.
+  // Settings (Welcome Hub Settings > Control Center, hub setting `cc`): 'off'
+  // (default — leaves Control Center untouched), 'stock', or 'widgets' is the view
+  // each open starts with. The panel mirrors the hub's placed custom widgets (hub
+  // setting ccWidgets, see __publishCcLayout). Both are re-read from the payload
+  // every 3 s while the Control Center is closed (a localhost GET), so a change
+  // made in the hub applies on the next open.
   // The strand module is found by its export (ActionCarouselContainer), not by id.
   // The root scene re-renders the strand on the next Control Center open, which
   // mounts CcStrand (and a fresh stock strand inside it) once.
   // ccLog goes straight to /__log (before the swap this runtime's queue is not sent).
   (function () {
     var tries = 0,
-      ccMode = 'widgets', // this open's view; back to the default on every close
+      ccMode = 'off', // this open's view; back to the default on every close
       ccBroken = false,
       strandEx = null, // the strand module's exports, once found
       swapped = false,
@@ -2813,7 +2814,8 @@
       } catch (e) {}
     }
     function ccDefault() {
-      return wh.__hubSettings.cc === 'stock' ? 'stock' : 'widgets';
+      var v = wh.__hubSettings.cc;
+      return v === 'widgets' ? 'widgets' : v === 'stock' ? 'stock' : 'off';
     }
     // Re-read the hub settings from the payload, then run done (also on failure).
     function ccRefresh(done) {
@@ -3078,7 +3080,7 @@
           bump = React.useState(0)[1],
           layout = ccLayout(),
           forced =
-            broken || !!props.isCardSelected || !!props.isGen2VRMode || !layout.cols.length,
+            mode === 'off' || broken || !!props.isCardSelected || !!props.isGen2VRMode || !layout.cols.length,
           showPanel = mode === 'widgets' && !forced,
           stateRef = React.useRef(null);
         // For the key observer: whether the panel shows, its bottom tiles, the bar.
@@ -3193,17 +3195,21 @@
       reqHookOff();
       if (ex.default.__wh_cc) return;
       strandEx = ex;
-      ccInit();
       var guard = null,
         pending = 2;
       function go() {
         if (--pending) return;
+        ccMode = ccDefault();
+        if (ccMode === 'off') {
+          if (guard && guard.open === 1) ccMark(0);
+          ccLog('panel off (setting: off)');
+          return;
+        }
         if (guard && guard.open === 1) {
           ccLog('panel off this session: ShellUI stopped while the panel was open last time');
           ccMark(0);
           return;
         }
-        ccMode = ccDefault();
         swap();
       }
       ccRefresh(go);
@@ -3226,6 +3232,7 @@
       try {
         strandEx.default = makeStrand(strandEx.default);
         swapped = true;
+        ccInit();
         ccLog('card strand swapped: ' + (ccDefault() === 'stock' ? 'stock cards' : 'widgets') + ' first, L2 / R2 switch');
       } catch (e) {
         ccLog('card strand not swapped: ' + errorText(e));
@@ -3370,19 +3377,23 @@
   // Welcome Hub Settings > Control Center: the view the PS button's Control Center
   // starts with (see the Control Center section).
   function ControlCenterRow() {
-    var state = React.useState(wh.__hubSettings.cc === 'stock' ? 'stock' : 'widgets'),
+    var cur = wh.__hubSettings.cc,
+      state = React.useState(cur === 'widgets' ? 'widgets' : cur === 'stock' ? 'stock' : 'off'),
       mode = state[0],
       setMode = state[1];
     return createElement(wh.MenuListItemPS.Dropdown, {
       label: 'Control Center',
       description:
-        mode === 'stock'
-          ? 'Starts with the stock cards; L2 / R2 shows your placed custom widgets.'
-          : 'Starts with your placed custom widgets; L2 / R2 shows the stock cards.',
+        mode === 'off'
+          ? 'Off; keeps the stock PS button menu untouched.'
+          : mode === 'stock'
+            ? 'Starts with stock cards; L2 / R2 shows your widgets (applies after Control Center restarts).'
+            : 'Starts with your placed widgets; L2 / R2 shows stock cards (applies after Control Center restarts).',
       value: mode,
       items: hubPickerItems([
-        ['Widgets', 'widgets'],
-        ['Cards', 'stock'],
+        ['Off', 'off'],
+        ['Cards (L2 / R2)', 'stock'],
+        ['Widgets (L2 / R2)', 'widgets'],
       ]),
       onValueChange: function (value) {
         setMode(value);
