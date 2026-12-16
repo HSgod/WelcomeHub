@@ -101,17 +101,14 @@ A clean one-time backup of your original system database is automatically saved 
 
 ---
 
-## Code Attribution & Credits
+## Credits & Attribution
 
-This repository is an **all-in-one distribution** combining upstream projects with additional activator code, custom widgets, backend endpoints, and stability fixes:
+| Component | Author / Source | License |
+|---|---|---|
+| `bridge/framework/` core & `bridge/tools/` *(Hermes/RNPS engine, `loader.js`, auto-patcher)* | **[geodox (`ps5-wh-widgets`)](https://github.com/geodox/ps5-wh-widgets)** | [MIT](bridge/LICENSE) |
+| `activator/wh_db.*` *(lock-free `app.db` unlock & SQLite triggers)* | **HSgod** *(based on **[ghost1372](https://github.com/ghost1372/WelcomeHubActivator)**)* | [GPL-3.0](LICENSE) |
+| `activator/wh_signin.*` & `third_party/npdat/` *(optional offline fake activate & sign-in)* | **[notmaj0r (`ProsperoMgr`)](https://github.com/notmaj0r/ProsperoMgr)** | [GPL-3.0](LICENSE) |
+| `bridge/widgets/` *(7 custom widgets)*, `activator/wh_{playtime,games,captures}.*`, Store redesign & stability patches | **HSgod** | [GPL-3.0](LICENSE) |
+| `sdk/` *(PS5 Payload SDK)* | **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** | [GPL-3.0](LICENSE) |
 
-| Path / Component | Upstream / Author | License | What it covers |
-|---|---|---|---|
-| `bridge/framework/` *(core)* & `bridge/tools/` | **[geodox (`ps5-wh-widgets`)](https://github.com/geodox/ps5-wh-widgets)** | MIT ([`bridge/LICENSE`](bridge/LICENSE)) | Hermes/RNPS injection engine (`hookpoint.c`, `install.c`, `remote.c`, `hubpatch.c`, `hubauto.c`, `prelude.c`, `wh_detour.h`), `loader.js` SDK, base `server.c`, and base `game.c`. |
-| `bridge/widgets/` *(8 base widgets)* | **[geodox (`ps5-wh-widgets`)](https://github.com/geodox/ps5-wh-widgets)** | MIT ([`bridge/LICENSE`](bridge/LICENSE)) | Official upstream widgets: `console-stats`, `hello-mini`, `hello-wh`, `home-assistant`, `network-info`, `payload-launcher`, `payload-monitor`, `weather`. |
-| `activator/wh_db.{c,h}` | **HSgod** *(based on **[ghost1372](https://github.com/ghost1372/WelcomeHubActivator)**)* | GPL-3.0 | Standalone lock-free (`?immutable=1` pre-check) `app.db` Welcome Hub enabler & SQLite persistence triggers. |
-| `activator/wh_signin.{c,h}` & `third_party/npdat/` | **[notmaj0r (`ProsperoMgr`)](https://github.com/notmaj0r/ProsperoMgr)** *(adapted by HSgod)* | GPL-3.0 | Optional safe 1-click offline account activation & fake sign-in with registry backup. |
-| `activator/wh_playtime.*`, `wh_games.*`, `wh_captures.*` + 7 custom widgets + `bridge/` modifications | **HSgod** | GPL-3.0 | Native C endpoints (`/__playtime`, `/__games`, `/__appicon/`, `/__captures`, `/__capture/`), resident playtime session timer in `game.c`, 7 custom widgets (`playtime-tracker`, `now-playing`, `game-picker`, `recent-captures`, `upcoming-releases`, `mini-status`, `mini-calendar`), redesigned `store.html`, persistent `.bg.json` backgrounds, multi-threaded `/__bg/` + `HEAD` streaming, RNPS `<Image>` crash fixes, and Control Center defaulting to `Off`. |
-| `sdk/` | **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** | GPL-3.0 | PS5 Payload SDK submodule. |
-
-The combined all-in-one binary and repository additions are licensed under **[GPL-3.0](LICENSE)**; upstream `ps5-wh-widgets` code remains under its original **[MIT License](bridge/LICENSE)** (`Copyright (c) 2026 geodox`).
+Official upstream widgets are loaded live in the Store directly from **[geodox/ps5-wh-widgets](https://github.com/geodox/ps5-wh-widgets/tree/main/widgets)**. Combined payload licensed under **[GPL-3.0](LICENSE)**; upstream `ps5-wh-widgets` code remains under **[MIT](bridge/LICENSE)** (`Copyright (c) 2026 geodox`).
