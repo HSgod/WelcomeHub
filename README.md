@@ -3,11 +3,11 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/HSgod/WelcomeHubActivator/releases/latest">
-    <img src="https://img.shields.io/github/v/release/HSgod/WelcomeHubActivator?color=0070D1&label=Release" alt="Latest Release" />
+  <a href="https://github.com/HSgod/WelcomeHub/releases/latest">
+    <img src="https://img.shields.io/github/v/release/HSgod/WelcomeHub?color=0070D1&label=Release" alt="Latest Release" />
   </a>
-  <a href="https://github.com/HSgod/WelcomeHubActivator/actions/workflows/build.yml">
-    <img src="https://github.com/HSgod/WelcomeHubActivator/actions/workflows/build.yml/badge.svg" alt="Build Status" />
+  <a href="https://github.com/HSgod/WelcomeHub/actions/workflows/build.yml">
+    <img src="https://github.com/HSgod/WelcomeHub/actions/workflows/build.yml/badge.svg" alt="Build Status" />
   </a>
   <img src="https://img.shields.io/badge/PS5_Firmware-10.00_--_13.60-0070D1?style=flat" alt="PS5 Firmware 10.00 - 13.60" />
   <img src="https://img.shields.io/badge/Payload-WelcomeHub.elf-111827?style=flat" alt="WelcomeHub.elf" />
@@ -20,7 +20,7 @@
 </p>
 
 <p align="center">
-  <strong>One all-in-one PS5 payload (<code>WelcomeHub.elf</code>)</strong> that automatically unlocks the Welcome Hub, keeps it permanently enabled across restarts, and adds custom offline &amp; live widgets with a built-in web Store.
+  <strong>One all-in-one PS5 payload (<code>WelcomeHub.elf</code>)</strong> built on top of <a href="https://github.com/geodox/ps5-wh-widgets">geodox's <code>ps5-wh-widgets</code></a> (MIT), <a href="https://github.com/ghost1372/WelcomeHubActivator">ghost1372's activation method</a>, and <a href="https://github.com/notmaj0r/ProsperoMgr">notmaj0r's ProsperoMgr</a> (GPL-3.0) — automatically unlocking the Welcome Hub and bundling custom widgets + a redesigned Web Store in a single payload.
 </p>
 
 ---
@@ -38,7 +38,7 @@
 
 > **Requirements:** Jailbroken PS5 on firmware **10.00 – 13.60** *(firmwares below 10.00 do not include the Welcome Hub)*.
 
-1. **Download `WelcomeHub.elf`** from **[Releases](https://github.com/HSgod/WelcomeHubActivator/releases/latest)** *(or grab the latest dev build from [Actions](https://github.com/HSgod/WelcomeHubActivator/actions))*.
+1. **Download `WelcomeHub.elf`** from **[Releases](https://github.com/HSgod/WelcomeHub/releases/latest)** *(or grab the latest dev build from [Actions](https://github.com/HSgod/WelcomeHub/actions))*.
 2. **Send `WelcomeHub.elf` to your PS5** (or add it to your jailbreak autostart).
    - If the Welcome Hub was hidden, the PS5 menu refreshes once automatically and it appears right away.
 3. **Open the Widget Store** from any phone or PC on the same Wi-Fi/LAN:
@@ -101,11 +101,17 @@ A clean one-time backup of your original system database is automatically saved 
 
 ---
 
-## Credits
+## Code Attribution & Credits
 
-- **[Mahdi Hosseini (@ghost1372)](https://github.com/ghost1372/WelcomeHubActivator)** — original Welcome Hub activation method.
-- **[geodox](https://github.com/geodox/ps5-wh-widgets)** — Welcome Hub custom widgets framework & base Store.
-- **[notmaj0r](https://github.com/notmaj0r/ProsperoMgr)** — offline account activation & PS5 fake sign-in (GPL-3.0).
-- **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** — PS5 Payload SDK.
+This repository is an **all-in-one distribution** combining upstream projects with additional activator code, custom widgets, backend endpoints, and stability fixes:
 
-Licensed under **[GPL-3.0](LICENSE)**.
+| Path / Component | Upstream / Author | License | What it covers |
+|---|---|---|---|
+| `bridge/framework/` *(core)* & `bridge/tools/` | **[geodox (`ps5-wh-widgets`)](https://github.com/geodox/ps5-wh-widgets)** | MIT ([`bridge/LICENSE`](bridge/LICENSE)) | Hermes/RNPS injection engine (`hookpoint.c`, `install.c`, `remote.c`, `hubpatch.c`, `hubauto.c`, `prelude.c`, `wh_detour.h`), `loader.js` SDK, base `server.c`, and base `game.c`. |
+| `bridge/widgets/` *(8 base widgets)* | **[geodox (`ps5-wh-widgets`)](https://github.com/geodox/ps5-wh-widgets)** | MIT ([`bridge/LICENSE`](bridge/LICENSE)) | Official upstream widgets: `console-stats`, `hello-mini`, `hello-wh`, `home-assistant`, `network-info`, `payload-launcher`, `payload-monitor`, `weather`. |
+| `activator/wh_db.{c,h}` | **HSgod** *(based on **[ghost1372](https://github.com/ghost1372/WelcomeHubActivator)**)* | GPL-3.0 | Standalone lock-free (`?immutable=1` pre-check) `app.db` Welcome Hub enabler & SQLite persistence triggers. |
+| `activator/wh_signin.{c,h}` & `third_party/npdat/` | **[notmaj0r (`ProsperoMgr`)](https://github.com/notmaj0r/ProsperoMgr)** *(adapted by HSgod)* | GPL-3.0 | Optional safe 1-click offline account activation & fake sign-in with registry backup. |
+| `activator/wh_playtime.*`, `wh_games.*`, `wh_captures.*` + 7 custom widgets + `bridge/` modifications | **HSgod** | GPL-3.0 | Native C endpoints (`/__playtime`, `/__games`, `/__appicon/`, `/__captures`, `/__capture/`), resident playtime session timer in `game.c`, 7 custom widgets (`playtime-tracker`, `now-playing`, `game-picker`, `recent-captures`, `upcoming-releases`, `mini-status`, `mini-calendar`), redesigned `store.html`, persistent `.bg.json` backgrounds, multi-threaded `/__bg/` + `HEAD` streaming, RNPS `<Image>` crash fixes, and Control Center defaulting to `Off`. |
+| `sdk/` | **[ps5-payload-dev](https://github.com/ps5-payload-dev/sdk)** | GPL-3.0 | PS5 Payload SDK submodule. |
+
+The combined all-in-one binary and repository additions are licensed under **[GPL-3.0](LICENSE)**; upstream `ps5-wh-widgets` code remains under its original **[MIT License](bridge/LICENSE)** (`Copyright (c) 2026 geodox`).

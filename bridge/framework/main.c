@@ -199,7 +199,7 @@ int main(void){
     if (rc == WH_OK) {
       char ip[64];
       wh_local_ip(ip, sizeof ip);
-      notify("WelcomeHub Activator\nRewritten by HSgod | Credits: ghost1372 & geodox\nStore: http://%s:8098", ip);
+      notify("WelcomeHub Activator\nAll-in-One by HSgod | Built on geodox & ghost1372\nStore: http://%s:8098", ip);
     } else {
       notify("WelcomeHub Activator failed (rc=%d)", rc);
     }

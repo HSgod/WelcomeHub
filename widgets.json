@@ -11,9 +11,9 @@
       "size": 2,
       "iconId": "wh:playtime-tracker",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/playtime-tracker/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/playtime-tracker/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/playtime-tracker/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/playtime-tracker/glyph.png"
       }
     },
     {
@@ -26,9 +26,9 @@
       "size": 1,
       "iconId": "wh:now-playing",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/now-playing/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/now-playing/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/now-playing/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/now-playing/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/now-playing/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/now-playing/glyph.png"
       }
     },
     {
@@ -41,9 +41,9 @@
       "size": 1,
       "iconId": "wh:game-picker",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-picker/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-picker/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/game-picker/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/game-picker/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/game-picker/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/game-picker/glyph.png"
       }
     },
     {
@@ -56,9 +56,9 @@
       "size": 2,
       "iconId": "wh:recent-captures",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/recent-captures/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/recent-captures/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/recent-captures/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/recent-captures/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/recent-captures/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/recent-captures/glyph.png"
       }
     },
     {
@@ -71,9 +71,9 @@
       "size": 2,
       "iconId": "wh:upcoming-releases",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/upcoming-releases/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/upcoming-releases/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/upcoming-releases/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/upcoming-releases/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/upcoming-releases/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/upcoming-releases/glyph.png"
       }
     },
     {
@@ -86,9 +86,9 @@
       "size": 0,
       "iconId": "wh:mini-status",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-status/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/mini-status/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/mini-status/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/mini-status/glyph.png"
       }
     },
     {
@@ -101,9 +101,9 @@
       "size": 2,
       "iconId": "wh:mini-calendar",
       "files": {
-        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/config.json",
-        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/widget.js",
-        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHubActivator/main/bridge/widgets/mini-calendar/glyph.png"
+        "config.json": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/mini-calendar/config.json",
+        "widget.js": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/mini-calendar/widget.js",
+        "glyph.png": "https://raw.githubusercontent.com/HSgod/WelcomeHub/main/bridge/widgets/mini-calendar/glyph.png"
       }
     }
   ]
